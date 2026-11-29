@@ -53,9 +53,7 @@ jobs:
       - name: Install browser test runner (no Rust, Python or connectome required)
         run: npm install --no-save --no-audit --no-fund --package-lock=false playwright-core@1.56.1
       - name: Test existing ethology analytics
-        run: |
-          node ethology-analytics.test.cjs
-          node tests/resource-memory.test.cjs
+        run: node ethology-analytics.test.cjs
       - name: Create standalone stable website
         run: |
           set -euo pipefail

@@ -202,11 +202,6 @@ class FlyNeuroEthology {
     this.eligibility=new Float64Array(96*4);
     this.memory=new Float64Array(4);this.spatial=new Float64Array(4);
     this.visits=new Uint32Array(4);this.heading=0;this.activity='explorar';
-    // Four actions, each with five context weights. A selection keeps its
-    // context until the next decision so feedback credits the chosen action.
-    this.actionWeights = new Float64Array(20);
-    this.choiceContext = null;
-    this.choiceIndex = -1;
     this.lastChoice=-1;this.rewards=0;this.punishments=0;this.steps=0;
     this.compartments=['gamma1-PPL1','gamma5-PAM','beta2-PAM','alpha2-PPL1'];
     this.odorTemplates=[[1,.22,.12,.04,.05,.04,.08,.02],[.10,.90,.25,.06,.04,.08,.03,.05],
@@ -250,15 +245,9 @@ class FlyNeuroEthology {
       {name:'brincar',score:0.10+pet.curiosity*0.9}
     ];
     if(this.steps===1||this.steps%90===0){
-      const context=[1,hunger,fatigue,pet.curiosity,Math.min(1,resourceInterest)];
-      const exps=actions.map((action,i)=>{
-        const learned=context.reduce((sum,value,k)=>sum+value*this.actionWeights[5*i+k],0);
-        return Math.exp(1.6*(action.score+Math.tanh(learned)));
-      });
-      const total=exps.reduce((a,b)=>a+b,0);
-      this.choiceContext=context;
+      const exps=actions.map(a=>Math.exp(a.score*1.6)),total=exps.reduce((a,b)=>a+b,0);
       let r=this.rng.next()*total;
-      for(let i=0;i<actions.length;i++){r-=exps[i];if(r<=0){this.activity=actions[i].name;this.choiceIndex=i;break;}}
+      for(let i=0;i<actions.length;i++){r-=exps[i];if(r<=0){this.activity=actions[i].name;break;}}
     }
     const scores=sensory.map((v,i)=>{
       if(v.food<=0.0005)return -Infinity;
@@ -274,14 +263,6 @@ class FlyNeuroEthology {
     if(previous>=0&&Number.isFinite(scores[previous])&&scores[previous]>=bestScore-0.12&&this.steps%120!==0)best=previous;
     this.lastChoice=best;
     return {activity:this.activity,target:best,odorValue:best<0?0:this.odorValue(best)};
-  }
-  feedback(value) {
-    if (!this.choiceContext || this.choiceIndex<0 || !Number.isFinite(value)) return;
-    const norm=this.choiceContext.reduce((sum,x)=>sum+x*x,0);
-    this.choiceContext.forEach((x,k)=>{
-      const i=this.choiceIndex*5+k;
-      this.actionWeights[i]=Math.max(-2,Math.min(2,this.actionWeights[i]+0.35*Math.sign(value)*x/norm));
-    });
   }
   reinforce(i,reward) {
     if(i<0||i>=4||!Number.isFinite(reward))return;
@@ -302,8 +283,8 @@ class FlyNeuroEthology {
     for(let i=0;i<this.weights.length;i++)this.weights[i]*=0.999995;
     for(let i=0;i<4;i++)this.spatial[i]*=0.99999;
   }
-  snapshot(){return {actionWeights:Array.from(this.actionWeights),weights:Array.from(this.weights),spatial:Array.from(this.spatial),visits:Array.from(this.visits),rewards:this.rewards,punishments:this.punishments,steps:this.steps,rng:this.rng.getState()};}
-  restore(d){if(!d)return;if(Array.isArray(d.actionWeights)&&d.actionWeights.length===20&&d.actionWeights.every(Number.isFinite))this.actionWeights.set(d.actionWeights.map(x=>Math.max(-2,Math.min(2,x))));if(d.weights?.length===this.weights.length)this.weights.set(d.weights);if(d.spatial?.length===4)this.spatial.set(d.spatial);if(d.visits?.length===4)this.visits.set(d.visits);this.rewards=d.rewards||0;this.punishments=d.punishments||0;this.steps=d.steps||0;if(Number.isInteger(d.rng))this.rng.setState(d.rng);}
+  snapshot(){return {weights:Array.from(this.weights),spatial:Array.from(this.spatial),visits:Array.from(this.visits),rewards:this.rewards,punishments:this.punishments,steps:this.steps,rng:this.rng.getState()};}
+  restore(d){if(!d)return;if(d.weights?.length===this.weights.length)this.weights.set(d.weights);if(d.spatial?.length===4)this.spatial.set(d.spatial);if(d.visits?.length===4)this.visits.set(d.visits);this.rewards=d.rewards||0;this.punishments=d.punishments||0;this.steps=d.steps||0;if(Number.isInteger(d.rng))this.rng.setState(d.rng);}
 }
 
 
