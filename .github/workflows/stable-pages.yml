@@ -37,8 +37,10 @@ jobs:
       - name: Build FlyBody v7 and compare browser physics with native MuJoCo
         env:
           PYTHONPATH: ${{ github.workspace }}/upstream/src
-          MUJOCO_GL: egl
+          MUJOCO_GL: disable
         run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y libegl1 libegl-mesa0 libgl1
           python -m pip install flygym==2.1.0 mujoco==3.9.0 fast-simplification==0.2.0 scipy
           npm install --prefix "$RUNNER_TEMP/mj" --no-audit --no-fund @mujoco/mujoco@3.9.0
           mkdir -p _site/vendor _site/virtual-fly/body _site/virtual-fly/data/mujoco
