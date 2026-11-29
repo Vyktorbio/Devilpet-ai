@@ -464,6 +464,8 @@
       <span class="personality-badge" id="pet-personality">Exploradora</span>
     </div>
 
+    <div class="session-tools"><button type="button" id="shiu-toggle">Ativar Shiu</button>
+      <span id="shiu-status" role="status">Conectoma FlyWire · controle da alimentação</span></div>
     <div class="pet-vitals">
       <div class="vital-box">
         <div class="elig-head"><span>Energia (6 h sem alimento)</span><span id="v-energy">78%</span></div>
@@ -1368,6 +1370,59 @@ function triggerReinforcement(val) {
       right:odorAt(right.x,right.z,i)
     }));
   }
+  /* The original arena handles seeking. In Shiu mode only MN9 opens the
+ * feeding response, and consumption still requires current physical contact. */
+const shiuFeeding = (() => {
+  const toggle = document.getElementById('shiu-toggle');
+  const status = document.getElementById('shiu-status');
+  let worker, ready=false, pending=false, contact=false, epoch=0, until=0, next=0;
+  function stop(message) {
+    worker?.terminate(); worker=null; ready=pending=contact=false; until=next=0; epoch++;
+    toggle.textContent='Ativar Shiu'; status.textContent=message;
+  }
+  toggle.onclick=()=>{
+    if(worker) return stop('Alimentação pelo modelo local.');
+    try {
+      const current=new Worker('./fly/shiu-worker.js');
+      worker=current;
+      status.textContent='Carregando conectoma FlyWire v630…';
+      toggle.textContent='Desativar Shiu';
+      current.onerror=()=>{ if(worker===current) stop('Falha ao carregar Shiu. Modelo local ativo.'); };
+      current.onmessage=({data})=>{
+        if(worker!==current) return;
+        if(data.error) return stop(data.error+'. Modelo local ativo.');
+        if(data.ready) {
+          ready=true;
+          status.textContent='Shiu ativo · '+data.nodes.toLocaleString('pt-BR')+' neurônios · aguardando contato';
+        } else {
+          pending=false;
+          if(data.epoch===epoch && contact && data.spikes>0) {
+            until=performance.now()+150;
+            status.textContent='MN9 ativo · '+data.spikes+' disparo(s) em 25 ms simulados';
+          }
+        }
+      };
+      current.postMessage({init:true});
+    } catch { stop('Worker indisponível. Modelo local ativo.'); }
+  };
+  return {
+    get active(){return ready;},
+    get feeding(){return ready && contact && performance.now()<until;},
+    sample(value){
+      if(!ready) return;
+      if(value!==contact) {
+        contact=value; epoch++; until=0;
+        status.textContent=value?'Contato com alimento · estimulando paladar':'Shiu ativo · aguardando contato';
+      }
+      const now=performance.now();
+      if(!pending && now>=next) {
+        pending=true; next=now+25;
+        worker.postMessage({contact,epoch});
+      }
+    }
+  };
+})();
+
   function habitatStep(decision,sensory) {
     if(sleeping)return {dx:0,dz:0,dy:0,feeding:false};
     HABITAT_FRUITS.forEach((f,i)=>{
@@ -1388,7 +1443,7 @@ function triggerReinforcement(val) {
     // Feeding is a short-range contact event, not long-distance target navigation.
     const contact=Math.hypot(f.x-flyPos.x,f.z-flyPos.z)<1.25;
     let feeding=false;
-    if(decision.activity==='alimentar'&&contact&&flyPos.y<0.72&&f.food>0.02){
+    if((shiuFeeding.active?shiuFeeding.feeding:decision.activity==='alimentar')&&contact&&flyPos.y<0.72&&f.food>0.02){
       feeding=true;
       pet.energy=Math.min(1,pet.energy+0.0025);
       f.food=Math.max(0,f.food-0.0018);
@@ -1558,6 +1613,12 @@ function stepSimulation() {
   const learned = resourceMemory.steer(resourceSignals, pet);
   const resourceInterest = Math.hypot(learned.x, learned.y, learned.z);
   const neuroDecision=neuroEthology.choose(odorSignals,pet,resourceInterest);
+  const targetFruit=habitatActive()?HABITAT_FRUITS[neuroDecision.target]:null;
+  const onFruit=targetFruit && targetFruit.food>0.02 && flyPos.y<0.72 &&
+    Math.hypot(targetFruit.x-flyPos.x,targetFruit.z-flyPos.z)<1.25;
+  const onDrop=nectarState.active && flyPos.y<0.6 &&
+    Math.hypot(nectarState.x-flyPos.x,nectarState.z-flyPos.z)<1.15;
+  shiuFeeding.sample(!sleeping && Boolean(onFruit || onDrop));
   const foraging = habitatActive()?habitatStep(neuroDecision,odorSignals):{dx:0,dy:0,dz:0,feeding:false};
   if(neuroDecision.activity!=='alimentar') {
     foraging.dx=0;foraging.dz=0;foraging.dy=0;
@@ -1585,12 +1646,12 @@ function stepSimulation() {
     desiredZ += ((nearestPerch.z - flyPos.z) / Math.max(0.5, nearestPerchD)) * 0.75;
   }
 
-  let feedingNow = false;
+  let feedingNow = shiuFeeding.active && foraging.feeding;
   if (nectarState.active && !sleeping) {
     const dx = nectarState.x - flyPos.x;
     const dz = nectarState.z - flyPos.z;
     const dN = Math.hypot(dx, dz);
-    if (dN < 1.15 && flyPos.y < 0.6) {
+    if (dN < 1.15 && flyPos.y < 0.6 && (!shiuFeeding.active || shiuFeeding.feeding)) {
       feedingNow = true;
       actionLabel = 'Alimentando-se (MN9)';
       pet.energy = Math.min(1.0, pet.energy + 0.008);
