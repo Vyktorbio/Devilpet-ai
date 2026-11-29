@@ -99,20 +99,35 @@ try {
   assert.ok(reloaded.tick>=stored.tick,'saved neural time restored');
   // Exercise the actual hosted worker and the feeding path of the visible pet.
   await page.locator('#btn-play').click();
-  await page.evaluate(()=>document.getElementById('shiu-toggle').click());
-  await page.waitForFunction(()=>shiuFeeding.active,null,{timeout:60000});
-  const consumed=await page.evaluate(async ()=>{
-    sleeping=false;
-    nectarState={active:true,x:0,z:0,amount:1};
-    for (let i=0;i<300;i++) {
-      flyPos.x=flyPos.z=0; flyPos.y=0.1;
-      stepSimulation();
-      if(nectarState.amount<1) return true;
-      await new Promise(resolve=>setTimeout(resolve,30));
+  for (const shiu of [false,true]) {
+    if(shiu) {
+      await page.evaluate(()=>document.getElementById('shiu-toggle').click());
+      await page.waitForFunction(()=>shiuFeeding.active,null,{timeout:60000});
     }
-    return false;
-  });
-  assert.ok(consumed,'gustatory stimulation must activate feeding through MN9');
+    const result=await page.evaluate(async ()=>{
+      sleeping=false;
+      pet.energy=0.55; pet.rest=0.9;
+      resourceMemory=new ResourceMemory();
+      flyPos.x=0; flyPos.z=0; flyPos.y=1.2; flyPos.angle=Math.PI;
+      nectarState={active:true,x:3,z:0,amount:0.16};
+      let consumed=false;
+      for (let i=0;i<650;i++) {
+        stepSimulation();
+        if (nectarState.amount<0.16) consumed=true;
+        if (!nectarState.active) break;
+        if (shiuFeeding.active) await new Promise(resolve=>setTimeout(resolve,25));
+      }
+      const start={...flyPos};
+      let travel=0;
+      for(let i=0;i<120;i++){
+        stepSimulation();
+        travel=Math.max(travel,Math.hypot(flyPos.x-start.x,flyPos.z-start.z));
+      }
+      return {consumed,finished:!nectarState.active,travel};
+    });
+    assert.ok(result.consumed && result.finished && result.travel>1,
+      'approach, drink, leave; Shiu='+shiu+' '+JSON.stringify(result));
+  }
   await page.evaluate(()=>document.getElementById('shiu-toggle').click());
   assert.equal(await page.evaluate(()=>shiuFeeding.active),false);
   assert.deepEqual(errors,[],'no uncaught browser exceptions');

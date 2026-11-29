@@ -876,9 +876,6 @@ cemeteryProps.add(dustPoints);
 // The neural engine remains unchanged: its five input slots are mapped to world cues.
 // No colored training rings or hidden targets are rendered.
 const ZONES = [
-  {id:'cyan',label:'Carne da entrada',x:-7.2,y:0,z:-4.7,radius:1.55,aerial:false,cueIdx:0},
-  {id:'amber',label:'Carne da ala oeste',x:7.4,y:0,z:-5.8,radius:1.55,aerial:false,cueIdx:1},
-  {id:'red',label:'Carne da ala leste',x:5.6,y:0,z:8.2,radius:1.55,aerial:false,cueIdx:2},
   {id:'sky',label:'Mausoléu alto',x:-1.8,y:5.2,z:-9.6,radius:1.50,aerial:true,cueIdx:4}
 ];
 
@@ -1611,6 +1608,14 @@ function stepSimulation() {
   // Natural odor-guided foraging, competing with trained zone preferences.
   const odorSignals=habitatActive()?localOlfaction(flyPos):HABITAT_FRUITS.map(()=>({food:0,left:0,right:0}));
   const learned = resourceMemory.steer(resourceSignals, pet);
+  const dropSignal = resourceSignals[0];
+  const scentDrive = Math.max(0, 1-pet.energy) * dropSignal.strength;
+  const inspectingDrop = !sleeping && scentDrive > 0.025;
+  if (inspectingDrop) {
+    // Follow the local gradient even before the first rewarding taste.
+    desiredX += dropSignal.x * scentDrive * 4;
+    desiredZ += dropSignal.z * scentDrive * 4;
+  }
   const resourceInterest = Math.hypot(learned.x, learned.y, learned.z);
   const neuroDecision=neuroEthology.choose(odorSignals,pet,resourceInterest);
   const targetFruit=habitatActive()?HABITAT_FRUITS[neuroDecision.target]:null;
@@ -1780,7 +1785,7 @@ function stepSimulation() {
   const previousFly={x:flyPos.x,y:flyPos.y,z:flyPos.z};
   // Move fly in full 3D (walking, flying, hovering, or perching on leaves)
   const perchedOn = (!feedingNow && !sleeping && flightBoostTimer <= 0) ? detectPerch() : null;
-  const investigatingZone = (!feedingNow && !sleeping && settledZone !== null);
+  const investigatingZone = (!inspectingDrop && !feedingNow && !sleeping && settledZone !== null);
   const isAirborne = flyPos.y > 0.28 && !perchedOn;
 
   if (investigatingZone) {
@@ -1805,15 +1810,18 @@ function stepSimulation() {
     }
     flyPos.angle = (flyPos.angle + steer) % (Math.PI * 2);
 
-    const restingOnLeaf = (perchedOn !== null && pet.rest < 0.72 && Math.abs(desiredY) < 0.35);
+    const restingOnLeaf = (!inspectingDrop && perchedOn !== null && pet.rest < 0.72 && Math.abs(desiredY) < 0.35);
     const baseSpeed = (0.08 + Math.min(0.085, out.dnSpikes * 0.002)) * (0.45 + 0.55 * pet.rest);
-    const speed = feedingNow ? 0.015 : (restingOnLeaf ? 0.004 : (investigatingZone ? 0.009 : baseSpeed * arrivalDamping));
+    // Keep tarsal contact while tasting. MN9 still gates consumption.
+    const tastingDrop = onDrop && (feedingNow || (shiuFeeding.active && inspectingDrop));
+    const approachScale = inspectingDrop ? Math.max(0.12, Math.min(1, Math.hypot(dropSignal.x,dropSignal.z))) : 1;
+    const speed = tastingDrop ? 0 : feedingNow ? 0.015 : (restingOnLeaf ? 0.004 : (investigatingZone ? 0.009 : baseSpeed * (inspectingDrop ? approachScale : arrivalDamping)));
     flyPos.x += Math.cos(flyPos.angle) * speed;
     flyPos.z += Math.sin(flyPos.angle) * speed;
 
     // 3D Vertical altitude control
     let targetY = flyPos.y;
-    if (feedingNow) {
+    if (tastingDrop || feedingNow || (inspectingDrop && flightBoostTimer<=0 && dropSignal.strength>0.45)) {
       targetY = 0.0;
     } else if (restingOnLeaf) {
       targetY = perchedOn.y + 0.14;
@@ -2274,7 +2282,12 @@ document.getElementById('btn-load').addEventListener('click', () => {
     resourceMemory = new ResourceMemory(d.resourceWeights);
     score = d.score || 0; streak = d.streak || 0;
     missionIdx = d.missionIdx || 0; missionHits = d.missionHits || 0;
-    if (d.flyPos) flyPos = d.flyPos;
+    if (d.flyPos) {
+      const defaults={x:0,y:1.2,z:0,angle:-0.4,vy:0};
+      for(const [key,fallback] of Object.entries(defaults)) {
+        flyPos[key]=Number.isFinite(d.flyPos[key])?d.flyPos[key]:fallback;
+      }
+    }
     scenarioWorld.restore(d.scenarioStats);
     applyScenario('clean');
     for(const key of Object.keys(enabledModules))enabledModules[key]=!!d.modules?.[key];
