@@ -2,7 +2,6 @@ name: Virtual Fly on GitHub Pages
 on:
   push:
     branches: [main]
-    paths: ['index.html', 'virtual-fly/**', '.github/workflows/stable-pages.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -21,6 +20,9 @@ jobs:
           repository: shute2004/virtual-fly
           ref: 74df0cbfce4a693aa4a6e94df28b3ac06e966ff4
           path: upstream
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - name: Prepare and verify canonical model
         run: |
           python -m pip install numpy pandas pyarrow
@@ -32,6 +34,28 @@ jobs:
           python virtual-fly/package.py snapshot weights.bin _site/virtual-fly/data upstream/canonical/canonical-v1/reference-manifest.json
           node virtual-fly/test.mjs _site/virtual-fly/data > responses.jsonl
           cargo run --release --manifest-path virtual-fly/reference/Cargo.toml -- snapshot weights.bin _site/virtual-fly/data/ports.json responses.jsonl
+      - name: Build FlyBody v7 and compare browser physics with native MuJoCo
+        env:
+          PYTHONPATH: ${{ github.workspace }}/upstream/src
+          MUJOCO_GL: egl
+        run: |
+          python -m pip install flygym==2.1.0 mujoco==3.9.0 fast-simplification==0.2.0 scipy
+          npm install --prefix "$RUNNER_TEMP/mj" --no-audit --no-fund @mujoco/mujoco@3.9.0
+          mkdir -p _site/vendor _site/virtual-fly/body _site/virtual-fly/data/mujoco
+          cp vendor/three.min.js vendor/LICENSE-three.txt _site/vendor/
+          cp virtual-fly/body/{view.mjs,physics.mjs,credits.txt,Apache-2.0.txt,GPL-3.0.txt} _site/virtual-fly/body/
+          cp "$RUNNER_TEMP"/mj/node_modules/@mujoco/mujoco/mujoco.{js,wasm} _site/virtual-fly/data/mujoco/
+          cd upstream
+          mkdir -p artifacts/tmp
+          export TMPDIR="$PWD/artifacts/tmp"
+          python scripts/dev/prefetch_flybody_assets.py
+          python scripts/dev/prefetch_flybody_flight_data.py
+          python scripts/data/prepare_flybody_neutral_trim.py
+          python scripts/data/prepare_wing_motor_map.py --snapshot ../snapshot --output ../snapshot/wing.json
+          python scripts/data/prepare_body_motor_map.py --snapshot ../snapshot --output ../snapshot/body.json
+          python ../virtual-fly/body/export.py ../_site/virtual-fly/data/body ../snapshot
+          cd ..
+          node virtual-fly/body/verify.mjs _site/virtual-fly/data
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site

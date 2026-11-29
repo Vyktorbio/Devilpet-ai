@@ -1,0 +1,87 @@
+// Frozen v7 motor periphery and muscle torques, ported from virtual-fly.
+// Mechanics integrate at 50 microseconds; the wing controller holds for 4 steps.
+const clamp = x => Math.max(0,Math.min(1,x));
+export class FlyBody {
+  constructor(mj,xml,cfg) {
+    this.mj=mj;
+    this.model=mj.MjModel.from_xml_string(xml);
+    this.data=new mj.MjData(this.model);
+    this.cfg=cfg;
+    this.meanStroke=cfg.pattern.reduce((s,p)=>s+p[0],0)/cfg.pattern.length;
+    this.reset();
+  }
+  reset() {
+    const {mj,model,data,cfg}=this;
+    mj.mj_resetData(model,data);
+    data.qpos.set(cfg.qpos); data.qvel.set(cfg.qvel); data.ctrl.set(cfg.ctrl);
+    mj.mj_forward(model,data);
+    this.activation=cfg.units.map(u=>u.initial);
+    this.held=new Float64Array(cfg.wings.length);
+    this.tick=0;
+  }
+  advance(events) {
+    const {cfg,data,model,mj}=this;
+    const groups=new Map();
+    cfg.units.forEach((unit,i)=>{
+      let value=this.activation[i]*Math.exp(-10*cfg.dt/unit.tau);
+      if (events[unit.index]===1) value=1-(1-value)*(1-unit.inc);
+      this.activation[i]=value;
+      const key=unit.side+':'+unit.group;
+      if (!groups.has(key)) groups.set(key,{off:1,sum:0,n:0});
+      const group=groups.get(key);
+      group.off*=1-value; group.sum+=value; group.n++;
+    });
+    const drive=(side,target)=>1-(groups.get(side+':'+target)?.off??1);
+    const wingDrive={};
+    for (const side of ['left','right']) {
+      const mean=target=>{const g=groups.get(side+':'+target);return g.sum/g.n;};
+      const proxy=(mean('DLM')+mean('DVM'))/2;
+      wingDrive[side]={amplitude:1+.075*clamp((proxy-.35)/.65),
+        steering:Object.entries(cfg.steering).reduce((s,[key,v])=>s+v*drive(side,key),0)};
+    }
+    const legDrive=cfg.legs.map(leg=>leg.scale*(drive(leg.side,leg.group+':'+leg.actions[0])-drive(leg.side,leg.group+':'+leg.actions[1])));
+    for (let sub=0;sub<10;sub++,this.tick++) {
+      const phase=(this.tick*cfg.dt*cfg.hz%1)*2*Math.PI;
+      const q=data.qpos, v=data.qvel, f=data.qfrc_applied, ctrl=data.ctrl;
+      f.fill(0);
+      const position=phase/(2*Math.PI)*cfg.pattern.length;
+      const base=Math.floor(position)%cfg.pattern.length, mix=position-Math.floor(position);
+      for (const [i,w] of cfg.wings.entries()) {
+        ctrl[w.act]=q[w.q];
+        if (this.tick%cfg.stride===0) {
+          let target=(1-mix)*cfg.pattern[base][w.axis]+mix*cfg.pattern[(base+1)%cfg.pattern.length][w.axis];
+          let steer=0;
+          if (w.axis===0) {
+            target=this.meanStroke+wingDrive[w.side].amplitude*(target-this.meanStroke);
+            steer=wingDrive[w.side].steering*1.1*Math.sin(phase-Math.PI/2);
+          }
+          const power=drive(w.side,Math.sin(phase)>=0?'DLM':'DVM');
+          this.held[i]=cfg.kp*(power*(target-q[w.q])+steer);
+        }
+        f[w.v]+=this.held[i];
+      }
+      const taper=(joint,torque,fraction)=>{
+        const [low,high]=joint.limits;
+        return torque*clamp((torque>0?high-q[joint.q]:q[joint.q]-low)/((high-low)*fraction));
+      };
+      cfg.legs.forEach((j,i)=>{ f[j.v]+=taper(j,legDrive[i],.1); });
+      for (const [side,j] of Object.entries(cfg.haltere)) {
+        const target=Math.PI/2*Math.sin(phase+Math.PI);
+        const velocity=Math.PI/2*2*Math.PI*cfg.hz*Math.cos(phase+Math.PI);
+        const torque=drive(side,'haltere')*(20*(target-q[j.q])+.02*(velocity-v[j.v]));
+        f[j.v]+=taper(j,Math.min(200,Math.max(-200,torque)),.08);
+      }
+      mj.mj_step(model,data);
+    }
+  }
+  pose() {
+    const {data,model,mj}=this;
+    mj.mj_kinematics(model,data);
+    const result=new Float32Array(model.nbody*7),p=data.xpos,q=data.xquat;
+    for(let i=0;i<model.nbody;i++){
+      result.set(p.subarray(3*i,3*i+3),7*i);
+      result.set(q.subarray(4*i,4*i+4),7*i+3);
+    }
+    return result;
+  }
+}

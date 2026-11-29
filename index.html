@@ -3,11 +3,16 @@
 <meta name="theme-color" content="#101617"><title>Virtual Fly · DevilPet</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#101617;color:#f0f4ed;font:16px/1.5 Inter,system-ui,sans-serif}main{max-width:760px;margin:auto;padding:clamp(22px,5vw,60px) 20px}h1{font-size:clamp(44px,9vw,76px);letter-spacing:-.065em;line-height:1;margin:12px 0}p,footer{color:#b9c7c2}section{background:#192122;border:1px solid #344141;border-radius:16px;padding:20px;margin:18px 0}h2{font-size:19px;margin:0 0 10px}button{font:inherit;font-weight:650;cursor:pointer;border:0;border-radius:9px;padding:12px 16px;color:#10241f;background:#a5e9c9;margin:4px 4px 4px 0}button:disabled{opacity:.42;cursor:default}canvas{width:100%;height:145px;background:#111819;border-radius:8px}a{color:#abeacb}output{display:block;margin-top:8px}summary{cursor:pointer;padding:8px 0}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}td,th{text-align:right;padding:4px;border-bottom:1px solid #344141}footer{font-size:14px}
-</style><main>
-<h1>Virtual Fly</h1><p>Explore a resposta do sistema nervoso da drosófila a um pulso de luz.</p>
-<section><h2>Estimular a retina</h2><p>Rede MaleCNS com 166.700 neurônios e pesos treinados do Virtual Fly. O primeiro carregamento transfere cerca de 205 MB.</p>
+#body-canvas{display:block;width:100%;height:clamp(265px,48vw,410px);touch-action:none;cursor:grab}
+.body-panel{margin:16px 0;padding:0;overflow:hidden}.transport{padding:12px 16px;display:flex;gap:12px;align-items:center}.transport input{min-width:60px;flex:1;accent-color:#a5e9c9}#orientation{margin:6px 16px 12px;font-size:.88rem}
+</style><script src="./vendor/three.min.js"></script><main>
+<h1>Virtual Fly</h1><p>Corpo articulado da drosófila · FlyBody v7</p>
+<section class="body-panel" aria-label="Corpo 3D"><canvas id="body-canvas" aria-label="Drosófila em 3D. Arraste para girar."></canvas>
+<p id="orientation" aria-live="polite">Carregando anatomia…</p>
+<div class="transport"><button id="replay" disabled>Rever movimento</button><input id="frame" type="range" min="0" max="32" value="0" disabled aria-label="Passo do movimento"></div></section>
+<section><h2>Estimular a retina</h2><p>Rede MaleCNS com 166.700 neurônios e pesos treinados do Virtual Fly. A rede transfere cerca de 205 MB. Cada pulso simula 16 ms de movimento em voo livre, exibidos em câmera lenta.</p>
 <button id="load">Carregar rede</button><div id="controls" hidden><button data-eye="L">Olho esquerdo</button><button data-eye="R">Olho direito</button><button data-eye="baseline">Sem estímulo</button></div>
 <output id="status" aria-live="polite">Aguardando carregamento.</output></section>
 <section id="results" hidden><h2>Resposta ao pulso</h2><p id="stats"></p><canvas width="640" height="145" aria-label="Eventos positivos por passo. Dados na tabela abaixo."></canvas><p>Verde · rede inteira &nbsp; Amarelo · neurônios motores<br>Escala vertical logarítmica · 32 passos</p><details><summary>Ver contagem por passo</summary><table><thead><tr><th>Passo</th><th>Rede inteira</th><th>Motores</th></tr></thead><tbody></tbody></table></details></section>
-<footer>Ensaio neural com pesos fixos e estado reiniciado a cada pulso. O corpo FlyBody ainda está fora deste ensaio. <a href="https://github.com/shute2004/virtual-fly">Virtual Fly</a> · <a href="https://male-cns.janelia.org/">MaleCNS, Berg et al.</a> · <a href="https://creativecommons.org/licenses/by/4.0/">Dados CC BY 4.0</a></footer>
+<footer>Ensaio neural com pesos fixos e estado reiniciado a cada pulso. As asas iniciam em voo, inclusive no controle sem luz. Física MuJoCo 3.9 e anatomia de Vaxenburg et al. <a href="./virtual-fly/body/credits.txt">Fontes e licenças</a>. <a href="https://github.com/shute2004/virtual-fly">Virtual Fly</a> · <a href="https://male-cns.janelia.org/">MaleCNS, Berg et al.</a> · <a href="https://creativecommons.org/licenses/by/4.0/">Dados CC BY 4.0</a></footer>
 </main><script type="module" src="./virtual-fly/app.mjs"></script></html>

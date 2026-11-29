@@ -1,6 +1,11 @@
+import {mountBody} from './body/view.mjs';
 const $ = selector => document.querySelector(selector);
 const status = $('#status'), load = $('#load'), controls = $('#controls');
 let worker;
+const view=mountBody($('#body-canvas')).then(v=>{
+  $('#orientation').textContent='Arraste para girar. Após o pulso, deslize a barra para examinar cada passo.';
+  return v;
+}).catch(err=>{ $('#orientation').textContent='Visualização 3D indisponível neste navegador: '+err.message;return null; });
 function fail(message) {
   worker?.terminate();
   controls.hidden = true; load.hidden = false; load.disabled = false;
@@ -10,7 +15,7 @@ function show(samples, elapsed) {
   $('#results').hidden = false;
   const motor = samples.reduce((s,x) => s+x.motor,0);
   $('#stats').textContent = motor + ' eventos motores em 32 passos · ' + Math.round(elapsed) + ' ms de processamento.';
-  const canvas = $('canvas'), ctx = canvas.getContext('2d');
+  const canvas = $('#results canvas'), ctx = canvas.getContext('2d');
   ctx.clearRect(0,0,canvas.width,canvas.height);
   const scale = Math.log1p(Math.max(1,...samples.map(x=>x.positive)));
   for (const [field,color] of [['positive','#a5e9c9'],['motor','#fac773']]) {
@@ -41,6 +46,7 @@ load.onclick = () => {
     }
     if (data.samples) {
       show(data.samples,data.elapsed);
+      view.then(v=>v?.play(data.frames));
       status.textContent='Medição concluída.';
     }
     if (data.ready || data.samples) controls.querySelectorAll('button').forEach(b=>b.disabled=false);

@@ -1,0 +1,14 @@
+FlyBody anatomy: R. Vaxenburg, I. Siwanowicz, J. Merel et al., Nature 643, 1312–1320 (2025).
+https://doi.org/10.1038/s41586-025-09029-4
+FlyBody meshes: https://github.com/TuragaLab/flybody (Apache-2.0).
+FlyGym 2.1.0: https://github.com/NeLy-EPFL/flygym (Apache-2.0).
+The visual surfaces were decimated. The physics model uses convex collision hulls.
+MuJoCo 3.9.0 and JS bindings: https://github.com/google-deepmind/mujoco (Apache-2.0).
+Apache license: ./Apache-2.0.txt
+Virtual Fly v7 motor adapter: https://github.com/shute2004/virtual-fly (MIT; ../LICENSE).
+Measured wingbeat and derived neutral trim: FlyBody supporting data, Janelia Figshare, article 25309105 v4 (GPL-3.0-or-later).
+https://doi.org/10.25378/janelia.25309105
+GPL license: ./GPL-3.0.txt
+Build and adaptation source: https://github.com/Vyktorbio/Devilpet-ai/tree/main/virtual-fly/body
+MaleCNS attribution: ../ATTRIBUTION.md
+Three.js: ../../vendor/LICENSE-three.txt
