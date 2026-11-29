@@ -97,6 +97,24 @@ try {
   assert.equal(reloaded.tier,stored.tierKey);
   assert.equal(reloaded.saved,true);
   assert.ok(reloaded.tick>=stored.tick,'saved neural time restored');
+  // Exercise the actual hosted worker and the feeding path of the visible pet.
+  await page.locator('#btn-play').click();
+  await page.evaluate(()=>document.getElementById('shiu-toggle').click());
+  await page.waitForFunction(()=>shiuFeeding.active,null,{timeout:60000});
+  const consumed=await page.evaluate(async ()=>{
+    sleeping=false;
+    nectarState={active:true,x:0,z:0,amount:1};
+    for (let i=0;i<300;i++) {
+      flyPos.x=flyPos.z=0; flyPos.y=0.1;
+      stepSimulation();
+      if(nectarState.amount<1) return true;
+      await new Promise(resolve=>setTimeout(resolve,30));
+    }
+    return false;
+  });
+  assert.ok(consumed,'gustatory stimulation must activate feeding through MN9');
+  await page.evaluate(()=>document.getElementById('shiu-toggle').click());
+  assert.equal(await page.evaluate(()=>shiuFeeding.active),false);
   assert.deepEqual(errors,[],'no uncaught browser exceptions');
   assert.deepEqual(failedRequired,[],'no missing required site assets');
   console.log('PASS: original pre-CNS fly 3D, continuous flight (6s), pause/resume, weights, save and reload.');

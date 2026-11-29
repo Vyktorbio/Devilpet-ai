@@ -76,14 +76,6 @@ jobs:
           test ! -e _site/connectomes
           test ! -e _site/python
           test ! -e _site/rust
-      - name: Regression - 3D fly must not pause unexpectedly
-        run: |
-          set -euo pipefail
-          python3 -m http.server 8137 --bind 127.0.0.1 --directory _site >/tmp/devilpet-stable-http.log 2>&1 &
-          pid=$!
-          trap 'kill "$pid" 2>/dev/null || true' EXIT
-          sleep 2
-          node tests/stable-rollback-browser.mjs
       - uses: actions/checkout@v4
         with:
           repository: philshiu/Drosophila_brain_model
@@ -101,6 +93,14 @@ jobs:
           cp shiu-reference/LICENSE _site/shiu-data/LICENSE
           cp fly/shiu-worker.js _site/fly/
           node tests/shiu-reference.cjs _site/shiu-data
+      - name: Regression - 3D fly must not pause unexpectedly
+        run: |
+          set -euo pipefail
+          python3 -m http.server 8137 --bind 127.0.0.1 --directory _site >/tmp/devilpet-stable-http.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          sleep 2
+          node tests/stable-rollback-browser.mjs
       - name: Upload GitHub Pages artifact
         if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v3
