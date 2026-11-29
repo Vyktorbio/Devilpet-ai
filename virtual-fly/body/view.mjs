@@ -14,7 +14,8 @@ export async function mountBody(canvas) {
   camera.up.set(0,0,1);
   const nodes=Array.from({length:cfg.nbody},()=>new T.Group());
   nodes.forEach(n=>scene.add(n));
-  const target=new T.Vector3();
+  const target=new T.Vector3(), offset=new T.Vector3();
+  let fitted=false;
   for(const p of parts){
     const geometry=new T.BufferGeometry();
     geometry.setAttribute('position',new T.BufferAttribute(new Float32Array(buf,p.offset,p.vertices*3),3));
@@ -46,13 +47,23 @@ export async function mountBody(canvas) {
         n.quaternion.slerp(nextRotation.set(next[q+1],next[q+2],next[q+3],next[q]),blend);
       }
     });
-    target.copy(nodes[cfg.thorax].position); draw();
+    if(!fitted){
+      scene.updateMatrixWorld(true);
+      const bounds=new T.Box3().setFromObject(scene);
+      bounds.getCenter(offset).sub(nodes[cfg.thorax].position);
+      fitted=true;
+    }
+    target.copy(nodes[cfg.thorax].position).add(offset); draw();
   }
   function resize(){
     const {width,height}=canvas.getBoundingClientRect();
     renderer.setSize(width,height,false);camera.aspect=width/height;camera.updateProjectionMatrix();draw();
   }
   new ResizeObserver(resize).observe(canvas);resize();pose(cfg.pose.flat());
+  for(const button of document.querySelectorAll('[data-zoom]')){
+    button.disabled=false;
+    button.onclick=()=>{distance=Math.max(3,Math.min(16,distance*Number(button.dataset.zoom)));draw();};
+  }
   let drag=null;
   canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag={x:e.clientX,y:e.clientY,id:e.pointerId};};
   canvas.onpointermove=e=>{
