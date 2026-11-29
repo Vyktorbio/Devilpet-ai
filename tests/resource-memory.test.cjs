@@ -35,3 +35,23 @@ for(let seed=1;seed<=256;seed++) {
 }
 assert.ok(after>before && after<256);
 console.log({seeds:256,resourceChoicesBefore:before,resourceChoicesAfter:after});
+
+const learner=new FlyNeuroEthology(11);
+const picked=learner.choose([],thirsty).activity;
+learner.feedback(1);
+assert.ok(learner.actionWeights.some(x=>x>0));
+const memoryCopy=learner.snapshot();
+const restored=new FlyNeuroEthology();
+restored.restore(memoryCopy);
+assert.deepEqual(restored.actionWeights,learner.actionWeights);
+learner.feedback(-1);
+assert.ok(learner.actionWeights.every(x=>x===0));
+let neutral=0,trained=0;
+for(let seed=1;seed<=512;seed++){
+  const baseline=new FlyNeuroEthology(seed), altered=new FlyNeuroEthology(seed);
+  altered.actionWeights.set(memoryCopy.actionWeights);
+  neutral+=baseline.choose([],thirsty).activity===picked;
+  trained+=altered.choose([],thirsty).activity===picked;
+}
+assert.ok(trained>neutral);
+console.log({picked,neutral,trained});

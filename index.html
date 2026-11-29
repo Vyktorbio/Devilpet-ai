@@ -382,7 +382,7 @@
   }
   @media(prefers-reduced-motion:reduce) {button,summary {transition:none}}
 </style>
-<script src="./neural-engine.js?v=resource-memory-1"></script>
+<script src="./neural-engine.js?v=action-learning-1"></script>
 <script src="./scenario-world.js?v=training-scenes-20261120"></script>
 </head>
 <body>
@@ -464,6 +464,7 @@
       <span class="personality-badge" id="pet-personality">Exploradora</span>
     </div>
 
+    <div class="scene-progress">IA local · decisão: <strong id="local-choice">explorar</strong> · treine com +1 ou −1</div>
     <div class="session-tools"><button type="button" id="shiu-toggle">Ativar Shiu</button>
       <span id="shiu-status" role="status">Conectoma FlyWire · controle da alimentação</span></div>
     <div class="pet-vitals">
@@ -1294,6 +1295,7 @@ function triggerReinforcement(val) {
     statusLine.textContent = 'Seu pet está dormindo para consolidar memória longa. Acorde-a primeiro.';
     return;
   }
+  neuroEthology.feedback(val);
   pendingMod = val;
   flashAlpha = 0.95;
   pulseRing.material.color.setHex(val > 0 ? 0x34d399 : 0xfb7185);
@@ -1618,6 +1620,7 @@ function stepSimulation() {
   }
   const resourceInterest = Math.hypot(learned.x, learned.y, learned.z);
   const neuroDecision=neuroEthology.choose(odorSignals,pet,resourceInterest);
+  document.getElementById("local-choice").textContent=sleeping?"dormir":neuroDecision.activity;
   const targetFruit=habitatActive()?HABITAT_FRUITS[neuroDecision.target]:null;
   const onFruit=targetFruit && targetFruit.food>0.02 && flyPos.y<0.72 &&
     Math.hypot(targetFruit.x-flyPos.x,targetFruit.z-flyPos.z)<1.25;
