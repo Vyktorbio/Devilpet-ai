@@ -30,22 +30,15 @@ export async function mountBody(canvas) {
   const sun=new T.DirectionalLight(0xfff1d8,1.2);
   sun.position.set(3,-4,8);scene.add(hemi,sun);
   let theta=-1.23, phi=.20, distance=7.7;
-  let animation=0,lastFrames=null;
-  const replay=document.querySelector('#replay'),position=document.querySelector('#frame');
   function draw(){
     camera.position.set(target.x+distance*Math.cos(phi)*Math.cos(theta),
       target.y+distance*Math.cos(phi)*Math.sin(theta),target.z+distance*Math.sin(phi));
     camera.lookAt(target);renderer.render(scene,camera);
   }
-  const nextRotation=new T.Quaternion(), nextPosition=new T.Vector3();
-  function pose(p,next=null,blend=0){
+  function pose(p){
     nodes.forEach((n,i)=>{
       n.position.fromArray(p,i*7);
       const q=i*7+3;n.quaternion.set(p[q+1],p[q+2],p[q+3],p[q]);
-      if(next){
-        n.position.lerp(nextPosition.fromArray(next,i*7),blend);
-        n.quaternion.slerp(nextRotation.set(next[q+1],next[q+2],next[q+3],next[q]),blend);
-      }
     });
     if(!fitted){
       scene.updateMatrixWorld(true);
@@ -72,20 +65,5 @@ export async function mountBody(canvas) {
     drag.x=e.clientX;drag.y=e.clientY;draw();
   };
   canvas.onlostpointercapture=()=>drag=null;
-  function frame(i){position.value=i;pose(lastFrames[i]);}
-  function play(frames){
-    cancelAnimationFrame(animation);lastFrames=frames;
-    replay.disabled=false;position.disabled=false;position.max=frames.length-1;
-    const start=performance.now();
-    const tick=now=>{
-      const t=Math.max(0,Math.min(frames.length-1,(now-start)/75));
-      const i=Math.floor(t);
-      position.value=i;pose(frames[i],frames[i+1],t-i);
-      if(i<frames.length-1)animation=requestAnimationFrame(tick);
-    };
-    frame(0);animation=requestAnimationFrame(tick);
-  }
-  position.oninput=()=>{cancelAnimationFrame(animation);frame(+position.value);};
-  replay.onclick=()=>play(lastFrames);
-  return {play};
+  return {pose};
 }
