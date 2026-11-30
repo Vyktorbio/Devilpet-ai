@@ -29,7 +29,16 @@ export class FlyBody {
       data.qpos[wing.q]=model.qpos_spring[wing.q];
       data.ctrl[wing.act]=data.qpos[wing.q];
     }
-    this.activation.fill(0);
+    // Use the model's anatomical spring reference rather than the flight pose.
+    this.stance = cfg.legs.map(j => {
+      const [low, high] = j.limits;
+      const rest = model.qpos_spring[j.q];
+      const target = Math.max(low, Math.min(high, Number.isFinite(rest) ? rest : data.qpos[j.q]));
+      data.qpos[j.q] = target;
+      return target;
+    });
+    // Preserve the original initial motor-unit activation.
+    this.held.fill(0);
     mj.mj_forward(model,data);
     // Start with the lowest tarsus at the physical floor.
     let lowest=Infinity;
@@ -89,7 +98,18 @@ export class FlyBody {
         const [low,high]=joint.limits;
         return torque*clamp((torque>0?high-q[joint.q]:q[joint.q]-low)/((high-low)*fraction));
       };
-      cfg.legs.forEach((j,i)=>{ f[j.v]+=taper(j,legDrive[i]*(this.ground ? .12 : 1),.1); });
+      cfg.legs.forEach((j,i)=>{
+        let torque=legDrive[i];
+        if(this.ground){
+          // Local muscle tone: compliant joint feedback, not a scripted gait.
+          // Bound the reflex by the original motor torque scale.
+          const limit=Math.abs(j.scale);
+          const span=Math.max(1e-6,j.limits[1]-j.limits[0]);
+          const reflex=limit*(2*(this.stance[i]-q[j.q])/span-.015*v[j.v]);
+          torque=Math.max(-limit,Math.min(limit,torque+reflex));
+        }
+        f[j.v]+=taper(j,torque,.1);
+      });
       for (const [side,j] of Object.entries(cfg.haltere)) {
         const target=Math.PI/2*Math.sin(phase+Math.PI);
         const velocity=Math.PI/2*2*Math.PI*cfg.hz*Math.cos(phase+Math.PI);
