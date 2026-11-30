@@ -39,6 +39,7 @@ export class FlyBody {
     });
     // Preserve the original initial motor-unit activation.
     this.held.fill(0);
+    // Ground mode uses passive wing posture and no flight oscillator.
     mj.mj_forward(model,data);
     // Start with the lowest tarsus at the physical floor.
     let lowest=Infinity;
@@ -76,6 +77,11 @@ export class FlyBody {
       const position=phase/(2*Math.PI)*cfg.pattern.length;
       const base=Math.floor(position)%cfg.pattern.length, mix=position-Math.floor(position);
       for (const [i,w] of cfg.wings.entries()) {
+        if(this.ground){
+          ctrl[w.act]=model.qpos_spring[w.q];
+          this.held[i]=0;
+          continue;
+        }
         ctrl[w.act]=q[w.q];
         if (this.tick%cfg.stride===0) {
           let target=(1-mix)*cfg.pattern[base][w.axis]+mix*cfg.pattern[(base+1)%cfg.pattern.length][w.axis];
@@ -110,11 +116,25 @@ export class FlyBody {
         }
         f[j.v]+=taper(j,torque,.1);
       });
-      for (const [side,j] of Object.entries(cfg.haltere)) {
+      if(!this.ground) for (const [side,j] of Object.entries(cfg.haltere)) {
         const target=Math.PI/2*Math.sin(phase+Math.PI);
         const velocity=Math.PI/2*2*Math.PI*cfg.hz*Math.cos(phase+Math.PI);
         const torque=drive(side,'haltere')*(20*(target-q[j.q])+.02*(velocity-v[j.v]));
         f[j.v]+=taper(j,Math.min(200,Math.max(-200,torque)),.08);
+      }
+      if(this.ground){
+        // Temporary compliant vestibular assistance: counter roll and pitch,
+        // leaving translation and yaw entirely to the physical model.
+        // MuJoCo free-joint angular velocity is expressed in the body frame.
+        const [w,x,y,z]=q.subarray(3,7);
+        const upX=2*(x*z-w*y), upY=2*(y*z+w*x);
+        const mass=model.body_mass[cfg.thorax];
+        const inertia=model.body_inertia;
+        const ix=inertia[3*cfg.thorax], iy=inertia[3*cfg.thorax+1];
+        if(Number.isFinite(mass)&&ix>0&&iy>0){
+          f[3]+=ix*(900*upY*-1-60*v[3]);
+          f[4]+=iy*(900*upX-60*v[4]);
+        }
       }
       mj.mj_step(model,data);
     }
