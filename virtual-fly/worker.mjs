@@ -2,7 +2,7 @@ import {FrozenNetwork} from './engine.mjs';
 import loadMuJoCo from './data/mujoco/mujoco.js';
 import {FlyBody} from './body/physics.mjs';
 let network, ports, body, pendingEye;
-let steps=0;
+let steps=0, knees;
 const previousLight={L:null,R:null};
 const receptors=[];
 // A diffuse background and a lateral light source are sampled in world
@@ -19,12 +19,19 @@ function sense(){
     const contrast=.5+.5*Math.sin(2*Math.PI*eyeX/2.5);
     const light=(.45+.55*Math.max(0,side*(.8*lateralX+.6*lateralZ)))*(.25+.75*contrast);
     const adapted=previousLight[eye];
-    const onset=adapted===null?1:Math.max(0,(light-adapted)/Math.max(.05,adapted));
+    const onset=adapted===null?0:Math.max(0,(light-adapted)/Math.max(.05,adapted));
     previousLight[eye]=adapted===null?light:adapted+.08*(light-adapted);
     const probability=Math.min(1,.012*light+onset*1.5);
     for(const id of ports[eye]){
       if(eye===pendingEye || Math.random()<probability) receptors.push(id);
     }
+  }
+  // A simplified population response to the measured knee angle and speed.
+  for(const {q,v,limits,afferents} of knees){
+    const bend=Math.min(1,Math.max(0,(body.data.qpos[q]-limits[0])/(limits[1]-limits[0])));
+    const speed=Math.min(1,Math.abs(body.data.qvel[v])/40);
+    const probability=.012+.028*bend+.06*speed;
+    for(const id of afferents)if(Math.random()<probability)receptors.push(id);
   }
   pendingEye=null;
   return receptors;
@@ -36,11 +43,18 @@ async function get(name) {
 }
 onmessage = async ({data}) => {
   try {
-    if (data === 'load') {
+    if (data?.type === 'load') {
       postMessage({status:'Carregando o corpo articulado…'});
       const [mj, xml, cfg] = await Promise.all([loadMuJoCo(),get('body/body.xml').then(r=>r.text()),get('body/model.json').then(r=>r.json())]);
       body = new FlyBody(mj,xml,cfg);
+      const ground=data.start!=='flight';
+      if(ground)body.startOnGround();
+      const initial=body.pose();
+      postMessage({initial},[initial.buffer]);
       ports = await (await get('ports.json')).json();
+      knees=ground ? cfg.legs.filter(j=>j.group.endsWith(':femur_tibia_pitch')).map(j=>({
+        ...j,afferents:ports.legs[j.group.split(':')[0]]
+      })) : [];
       const arrays = [];
       for (const [name, Type] of [['offsets',Uint32Array],['targets',Uint32Array],['strength',Float32Array]]) {
         postMessage({status:'Carregando ' + (arrays.length + 1) + ' de 3 arquivos da rede…'});
@@ -53,7 +67,7 @@ onmessage = async ({data}) => {
     if(data==='L'||data==='R'){pendingEye=data;return;}
     if(data!=='advance'||!network)return;
     const samples=[];
-    for(let i=0;i<4;i++){
+    for(let i=0;i<2;i++){
       samples.push(network.step(sense()));
       body.advance(network.events);
       steps++;

@@ -2,6 +2,7 @@ import {mountBody} from './body/view.mjs';
 const $ = selector => document.querySelector(selector);
 const status = $('#status'), load = $('#load'), controls = $('#controls');
 let worker, ready=false, paused=false, busy=false, raf=0;
+let latestPose;
 let surface,history=[],lastChart=0;
 function schedule(){
   if(!ready||paused||busy||document.hidden||raf)return;
@@ -22,11 +23,11 @@ $('#pause').onclick=()=>{
 };
 mountBody($('#body-canvas')).then(v=>{
   $('#orientation').textContent='Arraste para girar e use + ou − para ajustar o zoom.';
-  surface=v; return v;
+  surface=v; if(latestPose)v.pose(latestPose); return v;
 }).catch(err=>{ $('#orientation').textContent='Visualização 3D indisponível neste navegador: '+err.message;return null; });
 function fail(message) {
   stopFrame();ready=false;busy=false;worker?.terminate();
-  $('#pause').disabled=true;
+  $('#pause').disabled=true;$('#start-mode').disabled=false;
   controls.hidden = true; load.hidden = false; load.disabled = false;
   status.textContent = message;
 }
@@ -53,12 +54,13 @@ function show(samples) {
   });
 }
 load.onclick = () => {
-  load.disabled=true;paused=false;history=[];lastChart=0;
+  load.disabled=true;$('#start-mode').disabled=true;paused=false;history=[];lastChart=0;
   worker = new Worker(new URL('./worker.mjs', import.meta.url), {type:'module'});
   worker.onerror = () => fail('O navegador interrompeu o processamento. Você pode tentar carregar novamente.');
   worker.onmessage = ({data}) => {
     if (data.error) return fail(data.error);
     if (data.status) status.textContent=data.status;
+    if(data.initial){latestPose=data.initial;surface?.pose(latestPose);}
     if (data.ready) {
       load.hidden=true; controls.hidden=false;
       ready=true;$('#pause').disabled=false;$('#pause').textContent='Pausar';
@@ -67,14 +69,14 @@ load.onclick = () => {
     }
     if (data.samples) {
       busy=false;
-      surface?.pose(data.pose);
+      latestPose=data.pose;surface?.pose(latestPose);
       $('#clock').textContent=Math.round(data.milliseconds)+' ms simulados';
       history=history.concat(data.samples).slice(-32);
       if(performance.now()-lastChart>300){show(history);lastChart=performance.now();}
       schedule();
     }
   };
-  worker.postMessage('load');
+  worker.postMessage({type:'load',start:$('#start-mode').value});
 };
 controls.onclick = ({target}) => {
   if (!target.dataset.eye) return;

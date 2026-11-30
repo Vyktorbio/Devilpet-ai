@@ -38,5 +38,15 @@ assert np.array_equal(a.bodyId.to_numpy(), np.fromfile(snapshot / manifest["body
 eyes = a.type.eq("R1-R6")
 ports = {s: np.flatnonzero(eyes & a.rootSide.eq(s)).tolist() for s in ("L", "R")}
 ports["motor"] = np.flatnonzero(a.superclass.eq("vnc_motor")).tolist()
+# Use only annotated chordotonal afferents entering each leg nerve.
+chordotonal = (a.superclass.eq("vnc_sensory") & a["class"].eq("mechanosensory_proprioceptive")
+               & a.subclass.eq("chordotonal organ"))
+ports["legs"] = {}
+for segment, nerves in {"f": ["ProLN", "ProCN"], "m": ["MesoLN"], "h": ["MetaLN"]}.items():
+    for side in ("L", "R"):
+        mask = chordotonal & a.entryNerve.isin(nerves) & a.rootSide.eq(side)
+        indices = np.flatnonzero(mask).tolist()
+        assert indices
+        ports["legs"][side.lower()+segment] = indices
 assert all(ports.values())
 (output / "ports.json").write_text(json.dumps(ports))

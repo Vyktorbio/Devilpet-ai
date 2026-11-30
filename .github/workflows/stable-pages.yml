@@ -58,6 +58,7 @@ jobs:
           python ../virtual-fly/body/export.py ../_site/virtual-fly/data/body ../snapshot
           cd ..
           node virtual-fly/body/verify.mjs _site/virtual-fly/data
+          node tests/ground-start.mjs _site/virtual-fly
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site

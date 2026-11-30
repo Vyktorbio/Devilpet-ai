@@ -14,6 +14,16 @@ export async function mountBody(canvas) {
   camera.up.set(0,0,1);
   const nodes=Array.from({length:cfg.nbody},()=>new T.Group());
   nodes.forEach(n=>scene.add(n));
+  // The physical ground is at z=0. Match the stimulus period in millimetres.
+  const pixels=new Uint8Array(64*4);
+  for(let i=0;i<64;i++){
+    const light=Math.round(110+9*Math.sin(2*Math.PI*i/64));
+    pixels.set([light,light+9,light+7,255],4*i);
+  }
+  const stripes=new T.DataTexture(pixels,64,1,T.RGBAFormat);
+  stripes.wrapS=T.RepeatWrapping;stripes.repeat.x=800;
+  stripes.magFilter=T.LinearFilter;stripes.needsUpdate=true;
+  const floor=new T.Mesh(new T.PlaneGeometry(2000,2000),new T.MeshBasicMaterial({map:stripes}));
   const target=new T.Vector3(), offset=new T.Vector3();
   let fitted=false;
   for(const p of parts){
@@ -44,6 +54,7 @@ export async function mountBody(canvas) {
       scene.updateMatrixWorld(true);
       const bounds=new T.Box3().setFromObject(scene);
       bounds.getCenter(offset).sub(nodes[cfg.thorax].position);
+      scene.add(floor);
       fitted=true;
     }
     target.copy(nodes[cfg.thorax].position).add(offset); draw();

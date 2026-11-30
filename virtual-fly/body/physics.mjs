@@ -18,6 +18,26 @@ export class FlyBody {
     this.activation=cfg.units.map(u=>u.initial);
     this.held=new Float64Array(cfg.wings.length);
     this.tick=0;
+    this.ground=false;
+  }
+  startOnGround() {
+    const {data,model,mj,cfg}=this;
+    this.ground=true;
+    data.qvel.fill(0);
+    data.qpos.set([0,0,1,1,0,0,0],0);
+    for(const wing of cfg.wings){
+      data.qpos[wing.q]=model.qpos_spring[wing.q];
+      data.ctrl[wing.act]=data.qpos[wing.q];
+    }
+    this.activation.fill(0);
+    mj.mj_forward(model,data);
+    // Start with the lowest tarsus at the physical floor.
+    let lowest=Infinity;
+    for(let i=1;i<model.nbody;i++){
+      if(model.body(i).name.includes('tarsus')) lowest=Math.min(lowest,data.xpos[i*3+2]);
+    }
+    if(Number.isFinite(lowest)) data.qpos[2]+=.035-lowest;
+    mj.mj_forward(model,data);
   }
   advance(events) {
     const {cfg,data,model,mj}=this;
@@ -56,6 +76,11 @@ export class FlyBody {
             steer=wingDrive[w.side].steering*1.1*Math.sin(phase-Math.PI/2);
           }
           const power=drive(w.side,Math.sin(phase)>=0?'DLM':'DVM');
+          if(this.ground){
+            const rest=model.qpos_spring[w.q];
+            target=rest+.08*(target-rest);
+            steer*=.08;
+          }
           this.held[i]=cfg.kp*(power*(target-q[w.q])+steer);
         }
         f[w.v]+=this.held[i];
@@ -64,7 +89,7 @@ export class FlyBody {
         const [low,high]=joint.limits;
         return torque*clamp((torque>0?high-q[joint.q]:q[joint.q]-low)/((high-low)*fraction));
       };
-      cfg.legs.forEach((j,i)=>{ f[j.v]+=taper(j,legDrive[i],.1); });
+      cfg.legs.forEach((j,i)=>{ f[j.v]+=taper(j,legDrive[i]*(this.ground ? .12 : 1),.1); });
       for (const [side,j] of Object.entries(cfg.haltere)) {
         const target=Math.PI/2*Math.sin(phase+Math.PI);
         const velocity=Math.PI/2*2*Math.PI*cfg.hz*Math.cos(phase+Math.PI);
