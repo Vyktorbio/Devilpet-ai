@@ -147,22 +147,24 @@ function sense(world,fly){
     walls:{left:wall(.7),front:wall(0),right:wall(-.7)},
     taste:{identity:food?food.identity:null,sugar:food?food.sugar:0,bitter:food?food.bitter:0,water:!!touching.water},
     looming:{left:loomL,right:loomR},
-    body:{speed:clamp(fly.speed/13),flying:!!fly.flying}
+    body:{speed:clamp(fly.speed/9),flying:!!fly.flying}
   };
 }
 
 function createFly({x=0,z=0,heading=0}={}){
-  return {x,z,heading,speed:0,altitude:0,flying:false,gait:0,odometer:0,wallHits:0};
+  return {x,z,heading,speed:0,altitude:0,flying:false,gait:0,odometer:0,wallHits:0,turnRate:0};
 }
 
 // Corpo: recebe só comandos motores (andar, virar, voar).
 function stepBody(world,fly,motor,dt){
   const wantsFlight=!!motor.fly;
-  const maxV=wantsFlight?13:4;
+  const maxV=wantsFlight?9:4;
   const target=clamp(motor.forward)*maxV;
   fly.speed+=(target-fly.speed)*Math.min(1,dt*(wantsFlight?4:8));
-  fly.heading=wrap(fly.heading+clamp(motor.turn,-1,1)*(wantsFlight?2.4:4.5)*dt);
-  fly.altitude+=((wantsFlight?3:0)-fly.altitude)*Math.min(1,dt*3);
+  fly.turnRate=clamp(motor.turn,-1,1)*(wantsFlight?2.4:4.5);
+  fly.heading=wrap(fly.heading+fly.turnRate*dt);
+  const height=wantsFlight?clamp(Number.isFinite(motor.height)?motor.height:3,1,5):0;
+  fly.altitude+=(height-fly.altitude)*Math.min(1,dt*(wantsFlight?2.5:2));
   fly.flying=wantsFlight||fly.altitude>.15;
   let nx=fly.x+Math.cos(fly.heading)*fly.speed*dt;
   let nz=fly.z+Math.sin(fly.heading)*fly.speed*dt;
@@ -219,12 +221,13 @@ function loadFly(data,world){
   const fly=createFly();
   for(const k of Object.keys(fly)){
     if(k==='flying')continue;
+    if(k==='turnRate'&&data?.[k]===undefined)continue; // salvo por uma versão anterior
     if(!Number.isFinite(data?.[k]))throw new TypeError('mosca inválida: '+k);
     fly[k]=data[k];
   }
   const r=Math.hypot(fly.x,fly.z),lim=world.radius-.7;
   if(r>lim){fly.x*=lim/r;fly.z*=lim/r;}
-  fly.altitude=clamp(fly.altitude,0,3);fly.speed=clamp(fly.speed,0,13);fly.flying=fly.altitude>.15;
+  fly.altitude=clamp(fly.altitude,0,5);fly.speed=clamp(fly.speed,0,9);fly.flying=fly.altitude>.15;
   return fly;
 }
 

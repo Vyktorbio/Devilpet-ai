@@ -22,6 +22,6 @@ jobs:
         with:
           node-version: '22'
       - name: Check syntax
-        run: for f in arena/*.js; do node --check "$f"; done
+        run: for f in arena/*.js arena/*.mjs; do node --check "$f"; done
       - name: Run arena behavior tests
         run: node --test arena/arena.test.cjs

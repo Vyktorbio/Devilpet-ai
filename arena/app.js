@@ -32,6 +32,7 @@ function saveArena(){
   catch(err){/* armazenamento indisponível: a mosca vive só nesta aba */}
 }
 let arena=loadArena()||freshArena();
+let acc=0,simDt=0,frameDt=1/60;
 let speedIndex=0,paused=false,tool='banana',follow=false;
 
 // ---------------- cena ----------------
@@ -71,11 +72,12 @@ const floor=new THREE.Mesh(new THREE.CircleGeometry(R,128),new THREE.MeshStandar
 floor.rotation.x=-Math.PI/2;floor.receiveShadow=true;scene.add(floor);
 const outer=new THREE.Mesh(new THREE.CircleGeometry(R*4,64),new THREE.MeshStandardMaterial({color:0x3b4a3f,roughness:1}));
 outer.rotation.x=-Math.PI/2;outer.position.y=-.05;scene.add(outer);
-const wall=new THREE.Mesh(new THREE.CylinderGeometry(R,R,3.2,128,1,true),
+const WALL_H=6;
+const wall=new THREE.Mesh(new THREE.CylinderGeometry(R,R,WALL_H,128,1,true),
   new THREE.MeshStandardMaterial({color:0xdfeef2,transparent:true,opacity:.22,side:THREE.DoubleSide,depthWrite:false}));
-wall.position.y=1.6;scene.add(wall);
+wall.position.y=WALL_H/2;scene.add(wall);
 const rim=new THREE.Mesh(new THREE.TorusGeometry(R,.12,8,128),new THREE.MeshStandardMaterial({color:0x9fb3b6}));
-rim.rotation.x=Math.PI/2;rim.position.y=3.2;scene.add(rim);
+rim.rotation.x=Math.PI/2;rim.position.y=WALL_H;scene.add(rim);
 
 // Sombra: uma copa de folhas suspensa sobre parte da arena.
 const shade=arena.world.shade;
@@ -203,11 +205,21 @@ function drawLabel(icon){
   g.fillText(icon,64,63);labelTex.needsUpdate=true;
 }
 
+// Posição interpolada entre dois passos da simulação (30 Hz) para o desenho a 60 Hz.
+let prevFly=null;
+function shownFly(){
+  const f=arena.fly;
+  if(!prevFly)return f;
+  const a=Math.min(1,Math.max(0,acc/DT)),dh=Math.atan2(Math.sin(f.heading-prevFly.heading),Math.cos(f.heading-prevFly.heading));
+  return {...f,x:prevFly.x+(f.x-prevFly.x)*a,z:prevFly.z+(f.z-prevFly.z)*a,
+    altitude:prevFly.altitude+(f.altitude-prevFly.altitude)*a,heading:prevFly.heading+dh*a};
+}
 function animateFly(now){
-  const f=arena.fly,mind=arena.mind,t=now/1000;
+  const f=shownFly(),mind=arena.mind,t=now/1000;
   const act=arena.lastOutput?.act||{};
   const asleep=mind.asleep,mode=mind.mode;
   fly.group.position.set(f.x,f.altitude*1.2,f.z);
+  if(articulated)animateArticulated(f);
   fly.group.rotation.y=-f.heading;
   fly.shadowBlob.position.set(f.x,.03,f.z);
   fly.shadowBlob.scale.setScalar(1+f.altitude*.4);fly.shadowBlob.material.opacity=.3/(1+f.altitude);
@@ -238,11 +250,55 @@ function animateFly(now){
   fly.abdomen.scale.y=1.45*(asleep?1+Math.sin(t*1.6)*.03:1);
   const labelSize=Math.min(3.4,Math.max(1.3,camera.position.distanceTo(fly.group.position)*.05));
   label.scale.set(labelSize,labelSize,1);
-  label.position.set(f.x,f.altitude*1.2+1.7+labelSize*.45,f.z);
+  label.position.set(f.x,f.altitude*1.2+(articulated?2.7:1.7)+labelSize*.45,f.z);
   // A copa fica translúcida quando a mosca está embaixo dela ou a câmera a acompanha.
   const see=follow||A.shadeAt(arena.world,f.x,f.z)>.1?.28:.95;
   canopy.children.forEach(l=>{l.material.opacity+=(see-l.material.opacity)*.1;l.material.depthWrite=l.material.opacity>.9;});
-  drawLabel(asleep?'💤':MODES[mode].icon);
+  drawLabel(doing().icon);
+}
+
+// O que ela está fazendo agora (mais específico que a vontade).
+function doing(){
+  const m=arena.mind,act=arena.lastOutput?.act||{};
+  if(m.asleep)return {icon:'💤',label:'Dormindo'};
+  if(act.eat)return {icon:'😋',label:'Comendo'};
+  if(act.drink)return {icon:'💧',label:'Bebendo'};
+  if(m.mode==='fugir')return MODES.fugir;
+  if(arena.fly.flying)return {icon:'🪰',label:m.mode==='comer'?'Voando atrás de comida':m.mode==='beber'?'Voando atrás de água':'Voando'};
+  return MODES[m.mode];
+}
+
+// ---------------- corpo articulado (FlyBody) ----------------
+// O mesmo corpo anatômico da Virtual Fly (68 segmentos, 103 juntas). Enquanto
+// carrega, ou se o navegador não conseguir, aparece a mosca simplificada.
+const BODY_SCALE=1.25;
+let articulated=null,pitch=0,bank=0;
+const qYaw=new THREE.Quaternion(),qPitch=new THREE.Quaternion(),qBank=new THREE.Quaternion();
+const AX_X=new THREE.Vector3(1,0,0),AX_Y=new THREE.Vector3(0,1,0),AX_Z=new THREE.Vector3(0,0,1);
+const bodyStatus=$('#body-status');
+bodyStatus.textContent='Carregando o corpo articulado (cerca de 12 MB)…';
+import('./flybody.mjs')
+  .then(m=>m.loadFlyBody(THREE,new URL('../virtual-fly/data/',location.href)))
+  .then(b=>{
+    articulated=b;b.root.scale.setScalar(BODY_SCALE);scene.add(b.root);
+    fly.group.traverse(o=>{if(o.isMesh)o.visible=false;});
+    bodyStatus.textContent='';
+  })
+  .catch(err=>{console.warn('Corpo articulado indisponível:',err);bodyStatus.textContent='Corpo simplificado: o corpo articulado não carregou.';});
+function animateArticulated(f){
+  const mind=arena.mind,act=arena.lastOutput?.act||{};
+  const pose=articulated.puppet.update({
+    speed:f.flying?0:f.speed/BODY_SCALE,turnRate:-(f.turnRate||0),flying:f.flying,
+    eating:!!(act.eat||act.drink),groom:mind.mode==='limpar'&&!mind.asleep,asleep:mind.asleep,alert:mind.fear
+  },Math.min(.1,simDt));
+  articulated.apply(pose);
+  const k=Math.min(1,simDt*5);
+  pitch+=((f.flying?.35:0)-pitch)*k;
+  bank+=((f.flying?Math.max(-.7,Math.min(.7,(f.turnRate||0)*.3)):0)-bank)*k;
+  qYaw.setFromAxisAngle(AX_Y,-f.heading);qPitch.setFromAxisAngle(AX_Z,pitch);qBank.setFromAxisAngle(AX_X,bank);
+  const r=articulated.root;
+  r.quaternion.copy(qYaw).multiply(qPitch).multiply(qBank);
+  r.position.set(f.x,f.altitude*1.2-articulated.puppet.groundZ*BODY_SCALE,f.z);
 }
 
 // ---------------- luz do dia ----------------
@@ -265,9 +321,10 @@ function resize(){
 }
 addEventListener('resize',resize);resize();
 function updateCamera(){
-  const f=arena.fly;
-  const goal=follow?new THREE.Vector3(f.x,f.altitude,f.z):new THREE.Vector3(0,0,0);
-  view.target.lerp(goal,follow?.12:.08);
+  const f=shownFly();
+  const goal=follow?new THREE.Vector3(f.x,f.altitude*1.2+1,f.z):new THREE.Vector3(0,0,0);
+  // Suavização pelo tempo real, igual em qualquer taxa de quadros.
+  view.target.lerp(goal,1-Math.exp(-frameDt*(follow?9:5)));
   const d=follow?view.followDist:view.dist,el=follow?view.followEl:view.el;
   camera.position.set(view.target.x+d*Math.cos(el)*Math.cos(view.az),view.target.y+d*Math.sin(el),view.target.z+d*Math.cos(el)*Math.sin(view.az));
   camera.lookAt(view.target);
@@ -358,8 +415,9 @@ function updateHud(){
   const st=arena.mind.status(frame),c=A.clock(arena.world);
   const pad=n=>String(n).padStart(2,'0');
   $('#clock').textContent=`Dia ${c.day} · ${pad(c.hour)}:${pad(c.minute)} ${c.light>.35?'☀️':'🌙'}`;
-  $('#want-icon').textContent=st.asleep?'💤':st.icon;
-  $('#want-label').textContent=st.asleep?'Dormindo':st.label;
+  const now=doing();
+  $('#want-icon').textContent=now.icon;
+  $('#want-label').textContent=now.label;
   const last=st.thoughts[st.thoughts.length-1];
   $('#thought').textContent=last?last.text:'…';
   for(const r of driveRows){const v=st.drives[r.key];r.fill.style.width=(v*100).toFixed(0)+'%';r.out.textContent=Math.round(v*100);}
@@ -378,18 +436,20 @@ function updateHud(){
     for(const th of st.thoughts.slice().reverse()){const li=document.createElement('li');li.textContent=th.text;log.append(li);}
   }
   const s=st.stats;
-  $('#stats').textContent=`Refeições ${s.meals} · Goles ${s.drinks} · Sonecas ${s.sleeps} · Fugas ${s.escapes} · Andou ${Math.round(arena.fly.odometer)} corpos`;
+  $('#stats').textContent=`Refeições ${s.meals} · Goles ${s.drinks} · Sonecas ${s.sleeps} · Voos ${s.flights||0} · Fugas ${s.escapes} · Percorreu ${Math.round(arena.fly.odometer)} corpos`;
 }
 
 // ---------------- laço principal ----------------
-let prev=performance.now(),acc=0,lastHud=0,lastSave=performance.now();
+let prev=performance.now(),lastHud=0,lastSave=performance.now();
 function frame(now){
+  simDt=0;
   requestAnimationFrame(frame);
-  const elapsed=Math.min(.25,(now-prev)/1000);prev=now;
+  const elapsed=Math.min(.25,(now-prev)/1000);prev=now;frameDt=elapsed;
   if(!paused&&!document.hidden){
     acc+=elapsed*SPEEDS[speedIndex];
     let n=0;
-    try{while(acc>=DT&&n++<80){arena.step(DT);acc-=DT;}}
+    simDt=elapsed*SPEEDS[speedIndex];
+    try{while(acc>=DT&&n++<80){const f=arena.fly;prevFly={x:f.x,z:f.z,heading:f.heading,altitude:f.altitude};arena.step(DT);acc-=DT;}}
     catch(err){showError('A simulação parou: '+err.message);paused=true;console.error(err);}
     if(n>=80)acc=0;
   }

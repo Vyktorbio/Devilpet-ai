@@ -10,8 +10,26 @@ Abra `arena/index.html` por um servidor local, por exemplo `python3 -m http.serv
 |---|---|
 | `arena/world.js` | Mundo (comida, água, sombra, dia e noite, ameaças), órgãos dos sentidos e corpo. Não usa DOM nem Three.js. |
 | `arena/mind.js` | Mente: vontades, escolha do comportamento, aprendizado de cheiros e memória salva. Não usa DOM nem Three.js. |
-| `arena/app.js` | Cena 3D (Three.js r128 em `vendor/`), mosca animada, câmera, toques e painel. |
+| `arena/flybody.mjs` | Corpo articulado FlyBody: calcula o ângulo de cada junta a partir do que a mente faz. |
+| `arena/app.js` | Cena 3D (Three.js r128 em `vendor/`), câmera, toques e painel. |
 | `arena/arena.test.cjs` | Testes de comportamento: `node --test arena/arena.test.cjs`. |
+| `tests/arena-body.mjs` | Teste do corpo articulado. Roda no build do Pages, onde o modelo FlyBody é gerado. |
+
+## Corpo articulado
+
+A mosca da arena usa o mesmo corpo anatômico da Virtual Fly: o modelo FlyBody v7 (Vaxenburg et al.), com 68 segmentos e 103 juntas. O arquivo é carregado de `../virtual-fly/data/`, junto com o MuJoCo em WebAssembly, num total de cerca de 12 MB. Aqui o MuJoCo só calcula a **cinemática**, isto é, onde fica cada segmento dados os ângulos. Quem decide os ângulos é `arena/flybody.mjs`:
+
+- **Pernas:** marcha em tripé, com fase de apoio e fase de balanço. Cada pé segue um alvo, e uma cinemática inversa (mínimos quadrados amortecidos) acha os ângulos de coxa, fêmur e tíbia. No apoio, o pé recua exatamente à velocidade do corpo, então fica parado no chão. Nas curvas, os pés giram em torno do tórax.
+- **Asas:** usam o padrão real de batimento do FlyBody (3 eixos por asa), em câmera lenta, porque o batimento real tem cerca de 218 Hz. Em repouso, ficam dobradas sobre o abdome.
+- **Voo:** as pernas recolhem sob o corpo, os halteres batem em antifase e o corpo levanta o nariz e se inclina nas curvas.
+- **Outros movimentos:**
+  - a cabeça acompanha as curvas;
+  - a probóscide estende e bombeia ao comer ou beber;
+  - na limpeza, as patas dianteiras esfregam a cabeça e as traseiras passam sobre as asas;
+  - ao dormir, o corpo abaixa;
+  - as antenas e o abdome se mexem sempre um pouco.
+
+Se o navegador não conseguir carregar o corpo, a arena usa uma mosca simplificada e avisa no painel.
 
 ## Regra central: a mente não vê o mapa
 
@@ -55,6 +73,11 @@ Dormindo, ela fica menos sensível: uma sombra distante não a acorda, uma sombr
 - **Descansar e dormir:** vira para o lado mais escuro até chegar à sombra (ou até a noite cair), fica imóvel e adormece.
 - **Limpar-se:** esfrega as patas dianteiras e passa as traseiras sobre as asas.
 - **Fugir:** vira para longe da sombra e decola por 1 a 2 s.
+- **Voar por conta própria:**
+  - voos espontâneos de exploração, mais frequentes quando ela está entediada;
+  - voos de busca quando está com fome ou com sede e quase não sente cheiro ou umidade. No ar, ela segue o gradiente e pousa quando o sinal fica forte.
+
+  A altura varia entre 2 e 5 unidades, e o voo gasta mais energia e água do que andar.
 
 ## Aprendizado
 

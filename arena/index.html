@@ -32,6 +32,7 @@ h2{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--mute
 #memory .empty{color:var(--muted)}
 details summary{cursor:pointer;color:var(--muted);font-size:13px;margin-top:12px}
 #log{font-size:12.5px;color:var(--muted);padding-left:16px;margin:6px 0 0}
+.note{font-size:12px;color:var(--muted);margin:-6px 0 8px}.note:empty{display:none}
 #stats{font-size:12.5px;color:var(--muted);margin-top:8px}
 #toggle-hud{display:none}
 #toolbar{left:50%;transform:translateX(-50%);bottom:max(12px,env(safe-area-inset-bottom));padding:8px;display:flex;gap:6px;flex-wrap:wrap;justify-content:center;width:max-content;max-width:calc(100vw - 24px)}
@@ -63,6 +64,7 @@ button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);bor
   <header><h1>Diabinha</h1><span id="clock">—</span><button id="toggle-hud" aria-expanded="false">Detalhes</button></header>
   <div id="want" aria-live="polite"><span id="want-icon" aria-hidden="true">🧭</span><span id="want-label">—</span></div>
   <p id="thought">Acordando…</p>
+  <p id="body-status" class="note" aria-live="polite"></p>
   <div class="more">
     <h2>Vontades</h2>
     <div id="drives"></div>

@@ -29,7 +29,8 @@ const MODES=Object.freeze({
 });
 const INNATE_ODOR=.55;   // atração inata por cheiro de fruta/fermentação
 const NUMBERS=['energy','water','sleep','fear','boredom','groom','time','modeTime','stillTime',
-  'seekTime','prevOdor','prevMoist','walkTimer','walkBias','escapeTimer','escapeDir','disgustTimer'];
+  'seekTime','prevOdor','prevMoist','walkTimer','walkBias','escapeTimer','escapeDir','disgustTimer',
+  'flightTimer','flightHeight','flightBias','flightBiasTimer'];
 
 class FlyMind{
   constructor({seed=7}={}){
@@ -41,9 +42,10 @@ class FlyMind{
     this.prevOdor=0;this.prevMoist=0;
     this.walkTimer=0;this.walkBias=0;
     this.escapeTimer=0;this.escapeDir=1;this.disgustTimer=0;
+    this.flightTimer=0;this.flightHeight=3;this.flightBias=0;this.flightBiasTimer=0;
     this.tasting=null;this.wasEating=false;this.wasDrinking=false;
     this.thoughts=[];
-    this.stats={meals:0,drinks:0,escapes:0,sleeps:0,learned:0};
+    this.stats={meals:0,drinks:0,escapes:0,sleeps:0,learned:0,flights:0};
   }
   random(){
     let s=this.rngState|0;s^=s<<13;s^=s>>>17;s^=s<<5;this.rngState=s|0;
@@ -78,7 +80,7 @@ class FlyMind{
 
   // Atualiza o corpo interno: gasto de energia, perda de água, pressão de sono…
   metabolism(frame,dt){
-    const activity=clamp(frame.body.speed*13/4);
+    const activity=clamp(frame.body.speed*9/4);
     const flying=frame.body.flying;
     const rest=this.asleep?.5:1;
     this.energy=clamp(this.energy-dt*(.0018+.003*activity+(flying?.008:0))*rest);
@@ -118,9 +120,11 @@ class FlyMind{
   enter(mode,frame,d){
     this.mode=mode;this.modeTime=0;this.stillTime=0;this.seekTime=0;
     this.prevOdor=0;this.prevMoist=0;this.walkPhase='run';this.walkTimer=0;
+    if(mode==='dormir'||mode==='limpar')this.flightTimer=0;
     if(mode==='fugir'){
       this.escapeDir=frame.looming.left>=frame.looming.right?-1:1;
       this.escapeTimer=1.4+this.random();this.stats.escapes++;
+      this.flightTimer=0;
       this.think('Uma sombra! Fugindo!');
     }else if(mode==='comer'){
       const smell=this.strongestOdor(frame);
@@ -158,6 +162,32 @@ class FlyMind{
     if(this.walkPhase==='pause')return {forward:0,turn:0};
     return {forward:this.walkPhase==='saccade'?speed*.5:speed,turn:clamp(this.walkBias+this.wallTurn(frame),-1,1)};
   }
+  // Voo: decolagem, curvas suaves, desvio das paredes e altura variável.
+  takeoff(seconds,height,thought){
+    if(this.flightTimer>0)return;
+    this.flightTimer=seconds;this.flightHeight=height;this.stats.flights++;
+    this.flightBias=(this.random()-.5)*.8;this.flightBiasTimer=.5+this.random();
+    if(thought)this.think(thought);
+  }
+  flight(frame,dt,steer=null){
+    this.flightBiasTimer-=dt;
+    if(this.flightBiasTimer<=0){this.flightBias=(this.random()-.5)*1.1;this.flightBiasTimer=.6+this.random()*1.4;}
+    const turn=steer===null?this.flightBias:steer;
+    return {forward:.9,turn:clamp(turn+this.wallTurn(frame)*1.5,-1,1),fly:true,height:this.flightHeight};
+  }
+  // Busca guiada por um gradiente, a pé ou em voo. Sem sinal, ela voa para
+  // procurar; quando o sinal fica forte, pousa e segue andando.
+  search(frame,dt,{signal,total,presence,prevKey,speed,weak,strong,what}){
+    if(this.flightTimer>0){
+      this[prevKey]=total;
+      if(presence>strong){this.flightTimer=0;this.think(`Senti ${what} por perto. Pousando.`);}
+      else return this.flight(frame,dt,presence>.02?clamp(signal*5,-1,1):null);
+    }
+    if(presence<weak&&this.seekTime>2&&!frame.body.flying&&this.random()<dt*.7)
+      this.takeoff(4+this.random()*4,2+this.random()*2,`Não sinto ${what}… vou voar para procurar.`);
+    if(this.flightTimer>0)return this.flight(frame,dt);
+    return {...this.taxis(frame,dt,signal,total,prevKey,speed,presence),fly:false};
+  }
   // Segue um gradiente comparando os dois lados e a mudança no tempo.
   // `total` pode ser negativo (cheiro aprendido como ruim); `presence` mede
   // quanto cheiro relevante existe, bom ou ruim.
@@ -182,6 +212,7 @@ class FlyMind{
     const idle={motor:{forward:0,turn:0,fly:false},act:{}};
     if(this.asleep)return idle;
     this.disgustTimer=Math.max(0,this.disgustTimer-dt);
+    this.flightTimer=Math.max(0,this.flightTimer-dt);
     // Provar é automático: qualquer contato com comida ensina algo.
     if(t.identity&&!frame.body.flying&&this.disgustTimer===0){
       if(t.bitter>.3){
@@ -202,7 +233,7 @@ class FlyMind{
       case 'fugir':{
         this.escapeTimer-=dt;
         const early=this.modeTime<.35;
-        return {motor:{forward:1,turn:this.escapeDir*(early?1:.15)+this.wallTurn(frame)*.5,fly:this.fear>.35&&this.escapeTimer>0},act:{}};
+        return {motor:{forward:1,turn:this.escapeDir*(early?1:.15)+this.wallTurn(frame)*.5,fly:this.fear>.35&&this.escapeTimer>0,height:4},act:{}};
       }
       case 'comer':{
         if(t.identity&&t.sugar>0&&t.bitter<=.3&&(this.valence[t.identity]||0)>-.3){
@@ -217,7 +248,8 @@ class FlyMind{
           total+=a*c;presence+=Math.abs(a)*c;
           signal+=a*(o.left-o.right)/(c+.03);
         }
-        return {motor:{...this.taxis(frame,dt,signal,total,'prevOdor',total<0?.95:.85,presence),fly:false},act:{}};
+        if(presence<.06)this.seekTime+=dt;else this.seekTime=0;
+        return {motor:this.search(frame,dt,{signal,total,presence,prevKey:'prevOdor',speed:total<0?.95:.85,weak:.05,strong:.12,what:'cheiro de comida'}),act:{}};
       }
       case 'beber':{
         if(t.water){
@@ -225,7 +257,8 @@ class FlyMind{
           return {motor:{forward:0,turn:0,fly:false},act:{drink:true}};
         }
         const m=frame.moisture,c=(m.left+m.right)/2;
-        return {motor:{...this.taxis(frame,dt,(m.left-m.right)/(c+.03),c,'prevMoist',.85),fly:false},act:{}};
+        if(c<.06)this.seekTime+=dt;else this.seekTime=0;
+        return {motor:this.search(frame,dt,{signal:(m.left-m.right)/(c+.03),total:c,presence:c,prevKey:'prevMoist',speed:.85,weak:.05,strong:.2,what:'umidade'}),act:{}};
       }
       case 'dormir':{
         const l=frame.light,dark=l.here<=l.ambient*.5+.02||l.ambient<.12;
@@ -240,7 +273,14 @@ class FlyMind{
         return {motor:{forward:.5,turn:clamp(turn+this.wallTurn(frame)*.6,-1,1),fly:false},act:{}};
       }
       case 'limpar':return idle;
-      default:return {motor:{...this.wander(frame,dt),fly:false},act:{}};
+      default:{
+        if(this.flightTimer>0)return {motor:this.flight(frame,dt),act:{}};
+        // Voos espontâneos de exploração, mais frequentes quando entediada.
+        if(this.walkPhase==='run'&&!frame.body.flying&&this.random()<dt*(.05+.12*this.boredom))
+          this.takeoff(3+this.random()*5,2.2+this.random()*2.5,this.boredom>.5?'Que tédio… vou voar!':'Vou dar um voo pela arena.');
+        if(this.flightTimer>0)return {motor:this.flight(frame,dt),act:{}};
+        return {motor:{...this.wander(frame,dt),fly:false},act:{}};
+      }
     }
   }
 
@@ -272,6 +312,9 @@ class FlyMind{
   }
   restore(s){
     if(s?.version!==1||!MODES[s.mode]||!Number.isInteger(s.rngState))throw new TypeError('memória inválida');
+    // Memórias da versão anterior não tinham os campos de voo.
+    const defaults={flightTimer:0,flightHeight:3,flightBias:0,flightBiasTimer:0};
+    s={...s};for(const [k,v] of Object.entries(defaults))if(s[k]===undefined)s[k]=v;
     for(const k of NUMBERS)if(!Number.isFinite(s[k]))throw new TypeError('memória inválida: '+k);
     const valence={};
     for(const [k,v] of Object.entries(s.valence||{})){
