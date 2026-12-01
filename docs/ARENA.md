@@ -85,6 +85,14 @@ A arena livre é um **modelo etológico de seleção de ação por motivação**
 
 Ainda assim, não se deve afirmar realismo neural nem fisiológico.
 
+## Movimento do corpo na arena livre
+
+A caminhada usa os ângulos reconstruídos de uma drosófila filmada andando sobre uma esfera. O FlyGym 2.1.0 fornece um ciclo para cada par de pernas, com 200 amostras por ciclo. A arena interpola sete ângulos por perna e combina as pernas em dois tripés. O MuJoCo aplica os ângulos no FlyBody v7 com os pivôs, eixos, limites e segmentos distais do modelo. A orientação e a altura do tórax acompanham os pontos de apoio dos tarsos.
+
+O controlador da arena determina a velocidade e a direção. A marcha é uma reprodução cinemática dos passos. A dinâmica sob forças musculares e os eventos dos neurônios motores são calculados no modo MaleCNS. A abertura da probóscide e o gesto de limpeza na arena livre são aproximações.
+
+Fonte dos passos e convenções dos eixos no [FlyGym 2.1.0](https://github.com/NeLy-EPFL/flygym/tree/ca65a510c2afe6ac61c51df4f274c8d190c2f95f/src/flygym_demo/complex_terrain).
+
 ## Rede MaleCNS
 
 O modo neural transfere os três arquivos de pesos e conexões sob demanda (cerca de 205 MB). O worker do laboratório inicia o corpo no chão, na posição e direção atuais, com um anel de paredes físicas. A iluminação e a sombra da arena são amostradas em cada olho. As pernas mantêm as aferências de joelho do laboratório; a rede envia eventos à periferia motora e a física devolve a pose dos segmentos. O relógio mostra tempo físico simulado em milissegundos.

@@ -129,7 +129,7 @@ function syncItems(world){
 }
 
 
-const view={az:-.95,el:.48,dist:15,overview:70,wideEl:1.0,target:new THREE.Vector3()};
+const view={az:-.95,el:.48,dist:10,overview:70,wideEl:1.0,target:new THREE.Vector3()};
 const goal=new THREE.Vector3(), ray=new THREE.Raycaster(), plane=new THREE.Plane(new THREE.Vector3(0,1,0),0);
 const hit=new THREE.Vector3();
 const shadow=new THREE.Mesh(new THREE.CircleGeometry(1.1,32),new THREE.MeshBasicMaterial({color:0x252018,transparent:true,opacity:.22,depthWrite:false}));

@@ -1,7 +1,7 @@
-import {loadSurface, setAbsolutePose} from './surface.mjs';
+import {bodyAsset, loadSurface, setAbsolutePose} from './surface.mjs';
 export async function mountBody(canvas) {
   const T=globalThis.THREE;
-  const {config:cfg,nodes}=await loadSurface();
+  const [{config:cfg,nodes},rig]=await Promise.all([loadSurface(),bodyAsset('arena-rig.json')]);
   const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false});
   renderer.setPixelRatio(Math.min(devicePixelRatio,2));
   renderer.setClearColor(0x556567);
@@ -44,7 +44,9 @@ export async function mountBody(canvas) {
     const {width,height}=canvas.getBoundingClientRect();
     renderer.setSize(width,height,false);camera.aspect=width/height;camera.updateProjectionMatrix();draw();
   }
-  new ResizeObserver(resize).observe(canvas);resize();pose(cfg.pose.flat());
+  const flightPose=cfg.pose.flat();
+  const preview=mode=>pose(mode==='flight' ? flightPose : rig.pose);
+  new ResizeObserver(resize).observe(canvas);resize();preview('ground');
   for(const button of document.querySelectorAll('[data-zoom]')){
     button.disabled=false;
     button.onclick=()=>{distance=Math.max(3,Math.min(16,distance*Number(button.dataset.zoom)));draw();};
@@ -57,5 +59,5 @@ export async function mountBody(canvas) {
     drag.x=e.clientX;drag.y=e.clientY;draw();
   };
   canvas.onlostpointercapture=()=>drag=null;
-  return {pose};
+  return {pose,preview};
 }

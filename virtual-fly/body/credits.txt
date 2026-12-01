@@ -12,3 +12,5 @@ GPL license: ./GPL-3.0.txt
 Build and adaptation source: https://github.com/Vyktorbio/Devilpet-ai/tree/main/virtual-fly/body
 MaleCNS attribution: ../ATTRIBUTION.md
 Three.js: ../../vendor/LICENSE-three.txt
+Walking joint angles: NeuroMechFly v1 walking-on-ball recording, reconstructed for the FlyBody anatomy by the FlyGym team. The 200 phases per front, middle and hind leg are repackaged as JSON, in radians rounded to six decimal places.
+https://github.com/NeLy-EPFL/flygym/tree/ca65a510c2afe6ac61c51df4f274c8d190c2f95f/src/flygym_demo/complex_terrain

@@ -21,9 +21,10 @@ $('#pause').onclick=()=>{
   status.textContent=paused?'Simulação pausada.':'Simulação em andamento.';
   if(paused)stopFrame();else schedule();
 };
+$('#start-mode').onchange=()=>surface?.preview($('#start-mode').value);
 mountBody($('#body-canvas')).then(v=>{
   $('#orientation').textContent='Arraste para girar e use + ou − para ajustar o zoom.';
-  surface=v; if(latestPose)v.pose(latestPose); return v;
+  surface=v; if(latestPose)v.pose(latestPose); else v.preview($('#start-mode').value); return v;
 }).catch(err=>{ $('#orientation').textContent='Visualização 3D indisponível neste navegador: '+err.message;return null; });
 function fail(message) {
   stopFrame();ready=false;busy=false;worker?.terminate();

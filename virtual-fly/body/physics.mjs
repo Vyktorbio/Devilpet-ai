@@ -139,10 +139,10 @@ export class FlyBody {
       mj.mj_step(model,data);
     }
   }
-  pose() {
+  pose(result = new Float32Array(this.model.nbody*7)) {
     const {data,model,mj}=this;
     mj.mj_kinematics(model,data);
-    const result=new Float32Array(model.nbody*7),p=data.xpos,q=data.xquat;
+    const p=data.xpos,q=data.xquat;
     for(let i=0;i<model.nbody;i++){
       result.set(p.subarray(3*i,3*i+3),7*i);
       result.set(q.subarray(4*i,4*i+4),7*i+3);
