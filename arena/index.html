@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101617">
+<title>Arena · DevilPet</title>
+<style>
+:root{
+  --bg:#101617;--panel:#141c1dee;--line:#344141;--text:#f0f4ed;--muted:#b9c7c2;--accent:#a5e9c9;--accent-ink:#10241f;
+  --fome:#f4a259;--sede:#5fb3f0;--sono:#a596f2;--medo:#f0606a;--curiosidade:#6fd39a;--limpeza:#e7d36b;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--text);font:15px/1.45 Inter,system-ui,sans-serif}
+#scene{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}
+.panel{position:fixed;background:var(--panel);border:1px solid var(--line);border-radius:14px;backdrop-filter:blur(6px)}
+#hud{top:max(12px,env(safe-area-inset-top));left:12px;width:min(330px,calc(100vw - 24px));padding:14px 16px;max-height:calc(100vh - 120px);overflow:auto}
+#hud header{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+#hud h1{font-size:18px;margin:0;letter-spacing:-.02em}
+#clock{color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}
+#want{display:flex;gap:10px;align-items:center;margin:10px 0 4px}
+#want-icon{font-size:30px;line-height:1}
+#want-label{font-size:20px;font-weight:700;letter-spacing:-.02em}
+#thought{color:var(--muted);margin:0 0 10px;min-height:2.9em}
+.drive{display:grid;grid-template-columns:92px 1fr 34px;gap:8px;align-items:center;font-size:13px;margin:3px 0}
+.bar{height:8px;border-radius:5px;background:#26302f;overflow:hidden}
+.bar i{display:block;height:100%;width:0;border-radius:5px;transition:width .25s}
+.drive output{text-align:right;color:var(--muted);font-variant-numeric:tabular-nums}
+h2{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:14px 0 6px}
+#memory{list-style:none;margin:0;padding:0;font-size:13px}
+#memory li{display:flex;justify-content:space-between;gap:8px;padding:2px 0}
+#memory .empty{color:var(--muted)}
+details summary{cursor:pointer;color:var(--muted);font-size:13px;margin-top:12px}
+#log{font-size:12.5px;color:var(--muted);padding-left:16px;margin:6px 0 0}
+#stats{font-size:12.5px;color:var(--muted);margin-top:8px}
+#toggle-hud{display:none}
+#toolbar{left:50%;transform:translateX(-50%);bottom:max(12px,env(safe-area-inset-bottom));padding:8px;display:flex;gap:6px;flex-wrap:wrap;justify-content:center;width:max-content;max-width:calc(100vw - 24px)}
+#toolbar .sep{width:1px;background:var(--line);margin:2px 2px}
+button{font:inherit;font-size:14px;font-weight:600;cursor:pointer;color:var(--text);background:#1e2829;border:1px solid var(--line);border-radius:10px;padding:8px 11px;min-height:40px}
+button:hover{border-color:#5d716b}
+button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+#hint{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(max(12px,env(safe-area-inset-bottom)) + 66px);font-size:13px;color:var(--muted);background:#101617cc;padding:4px 10px;border-radius:8px;pointer-events:none;white-space:nowrap}
+#error{position:fixed;inset:auto 12px 80px 12px;color:#ffd2d2;background:#3a1416;border:1px solid #7a2e33;border-radius:10px;padding:10px;display:none}
+#back{position:fixed;top:max(12px,env(safe-area-inset-top));right:12px;font-size:13px;color:var(--accent);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 10px;text-decoration:none}
+@media (max-width:700px){
+  #hud{padding:10px 12px;max-height:45vh}
+  #hud.collapsed .more{display:none}
+  #toggle-hud{display:inline-block;min-height:30px;padding:2px 8px;font-size:12px}
+  #want-label{font-size:17px}
+  #toolbar{gap:4px;padding:6px}
+  #toolbar .sep{display:none}
+  #toolbar button{padding:5px 7px;font-size:13px;min-height:38px;min-width:34px}
+  #toolbar .label{display:none}
+  #hint{bottom:calc(max(12px,env(safe-area-inset-bottom)) + 60px)}
+  #back{top:auto;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 104px);display:none}
+}
+</style>
+</head>
+<body>
+<canvas id="scene" aria-label="Arena 3D com a mosca. Arraste para girar a câmera, toque no chão para colocar o item escolhido."></canvas>
+
+<section id="hud" class="panel collapsed" aria-label="Estado da mosca">
+  <header><h1>Diabinha</h1><span id="clock">—</span><button id="toggle-hud" aria-expanded="false">Detalhes</button></header>
+  <div id="want" aria-live="polite"><span id="want-icon" aria-hidden="true">🧭</span><span id="want-label">—</span></div>
+  <p id="thought">Acordando…</p>
+  <div class="more">
+    <h2>Vontades</h2>
+    <div id="drives"></div>
+    <h2>Memória de cheiros</h2>
+    <ul id="memory"><li class="empty">Ainda não provou nada.</li></ul>
+    <details><summary>O que ela pensou</summary><ol id="log" reversed></ol></details>
+    <div id="stats"></div>
+  </div>
+</section>
+
+<a id="back" href="../">← Virtual Fly</a>
+<div id="hint">Toque no chão para colocar: <b id="hint-tool">banana</b></div>
+
+<nav id="toolbar" class="panel" aria-label="Ferramentas">
+  <button data-tool="banana" aria-pressed="true">🍌 <span class="label">Banana</span></button>
+  <button data-tool="levedura" aria-pressed="false">🍞 <span class="label">Levedura</span></button>
+  <button data-tool="amarga" aria-pressed="false">🫐 <span class="label">Fruta amarga</span></button>
+  <button data-tool="agua" aria-pressed="false">💧 <span class="label">Água</span></button>
+  <button data-tool="sombra" aria-pressed="false">✋ <span class="label">Assustar</span></button>
+  <span class="sep" aria-hidden="true"></span>
+  <button id="speed" title="Velocidade do tempo">1×</button>
+  <button id="pause" aria-pressed="false" title="Pausar" aria-label="Pausar">❚❚</button>
+  <button id="follow" aria-pressed="false" title="Câmera acompanha a mosca">🎥 <span class="label">Seguir</span></button>
+  <button id="reset" title="Começar com uma mosca nova">↺ <span class="label">Nova</span></button>
+</nav>
+<div id="error" role="alert"></div>
+
+<script src="../vendor/three.min.js"></script>
+<script src="./world.js"></script>
+<script src="./mind.js"></script>
+<script src="./app.js"></script>
+</body>
+</html>

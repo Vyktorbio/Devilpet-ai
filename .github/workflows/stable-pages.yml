@@ -30,6 +30,8 @@ jobs:
           curl -fLsS --retry 3 'https://huggingface.co/shute2004/virtual-fly/resolve/d4fd4c518d6cab1f39baeca588a1b5adc33d59f9/checkpoints/canonical-v1/trained/checkpoint/weights.f32le' -o weights.bin
           mkdir -p _site/virtual-fly
           cp index.html _site/
+          mkdir -p _site/arena
+          cp arena/index.html arena/app.js arena/world.js arena/mind.js _site/arena/
           cp virtual-fly/*.mjs virtual-fly/LICENSE virtual-fly/ATTRIBUTION.md _site/virtual-fly/
           python virtual-fly/package.py snapshot weights.bin _site/virtual-fly/data upstream/canonical/canonical-v1/reference-manifest.json
           node virtual-fly/test.mjs _site/virtual-fly/data > responses.jsonl
