@@ -1,0 +1,27 @@
+name: Arena tests
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'arena/**'
+      - '.github/workflows/arena-tests.yml'
+  pull_request:
+    paths:
+      - 'arena/**'
+      - '.github/workflows/arena-tests.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  arena:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check syntax
+        run: for f in arena/*.js; do node --check "$f"; done
+      - name: Run arena behavior tests
+        run: node --test arena/arena.test.cjs
