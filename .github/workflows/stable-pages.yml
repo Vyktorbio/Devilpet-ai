@@ -31,7 +31,7 @@ jobs:
           mkdir -p _site/virtual-fly
           cp index.html _site/
           mkdir -p _site/arena
-          cp arena/index.html arena/app.js arena/world.js arena/mind.js _site/arena/
+          cp arena/index.html arena/app.js arena/world.js arena/mind.js arena/flybody.mjs _site/arena/
           cp virtual-fly/*.mjs virtual-fly/LICENSE virtual-fly/ATTRIBUTION.md _site/virtual-fly/
           python virtual-fly/package.py snapshot weights.bin _site/virtual-fly/data upstream/canonical/canonical-v1/reference-manifest.json
           node virtual-fly/test.mjs _site/virtual-fly/data > responses.jsonl
@@ -61,6 +61,7 @@ jobs:
           cd ..
           node virtual-fly/body/verify.mjs _site/virtual-fly/data
           node tests/ground-start.mjs _site/virtual-fly
+          node tests/arena-body.mjs _site/virtual-fly/data
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site

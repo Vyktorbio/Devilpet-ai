@@ -112,6 +112,31 @@ test('sem vontades urgentes, explora e muda de lugar',()=>{
   assert.ok(Math.hypot(a.fly.x,a.fly.z)<a.world.radius);
 });
 
+test('voa sozinha para explorar, em várias alturas, e pousa',()=>{
+  const a=arena({seed:4,mind:{energy:1,water:1,sleep:0,boredom:.7}});
+  let air=0,maxAlt=0;
+  for(let i=0;i<120/DT;i++){a.step(DT);if(a.fly.flying)air+=DT;maxAlt=Math.max(maxAlt,a.fly.altitude);}
+  assert.ok(a.mind.stats.flights>=3,`voos: ${a.mind.stats.flights}`);
+  assert.ok(air>8&&air<90,`tempo no ar: ${air.toFixed(1)}s`);
+  assert.ok(maxAlt>2&&maxAlt<=5);
+  assert.ok(a.mind.thoughts.some(t=>/voo|voar/.test(t.text)));
+  run(a,10,x=>!x.fly.flying);
+  assert.ok(Math.hypot(a.fly.x,a.fly.z)<a.world.radius,'não escapa da arena');
+});
+
+test('com fome e sem cheiro, voa para procurar e pousa quando sente a comida',()=>{
+  let ok=0;
+  for(let seed=1;seed<=10;seed++){
+    const a=arena({seed,mind:{energy:.2,water:1}});
+    // Comida longe, do outro lado da arena: quase nenhum cheiro chega.
+    a.fly.x=-24;a.fly.z=0;W.addFood(a.world,'banana',25,0);
+    let flew=false;
+    const t=run(a,120,x=>{if(x.fly.flying)flew=true;return x.mind.wasEating;});
+    if(flew&&t!==null)ok++;
+  }
+  assert.ok(ok>=8,`voou e comeu em ${ok}/10`);
+});
+
 test('a arena repõe comida doce e água quando acabam',()=>{
   const world=W.createWorld({seed:2,layout:false});
   const t0=world.time;
@@ -139,6 +164,9 @@ test('memória salva e restaurada',()=>{
   const m=new FlyMind();m.restore(saved);
   assert.deepEqual(m.snapshot(),saved);
   assert.throws(()=>m.restore({...saved,energy:NaN}));
+  // Memória salva antes do voo existir continua valendo.
+  const old={...saved};for(const k of ['flightTimer','flightHeight','flightBias','flightBiasTimer'])delete old[k];
+  const m2=new FlyMind();m2.restore(old);assert.equal(m2.flightTimer,0);assert.equal(m2.energy,saved.energy);
   assert.throws(()=>m.restore({...saved,mode:'voar-para-lua'}));
   assert.throws(()=>m.step({},DT));
 });
