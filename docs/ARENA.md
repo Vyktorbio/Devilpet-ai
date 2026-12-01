@@ -1,6 +1,6 @@
 # Arena: a mosca com vontades próprias
 
-`arena/` é uma página independente em que a Diabinha vive sozinha numa arena circular. Ela se move por conta própria e escolhe o que fazer de acordo com o que sente e com o que quer naquele momento. A Virtual Fly (`index.html`, conectoma MaleCNS e física MuJoCo) continua igual e separada.
+`arena/` é uma página independente em que a Diabinha vive sozinha numa arena circular. Ela se move por conta própria e escolhe o que fazer de acordo com o que sente e com o que quer naquele momento. A arena e o laboratório usam as mesmas malhas e articulações do FlyBody v7. O seletor permite acompanhar a mesma anatomia na arena livre ou iniciar um ensaio com a rede MaleCNS e a física MuJoCo.
 
 Abra `arena/index.html` por um servidor local, por exemplo `python3 -m http.server` na raiz do repositório, ou na versão publicada no GitHub Pages, em `/arena/`.
 
@@ -74,7 +74,7 @@ Depois de provar a fruta amarga, o cheiro dela passa a repelir, mesmo com fome. 
 
 ## Limites científicos
 
-É um **modelo etológico de seleção de ação por motivação**, não uma simulação neural. As vontades, os limiares e as velocidades são valores escolhidos à mão, em unidades virtuais, e não foram calibrados com dados de *Drosophila*. Os comportamentos imitam padrões conhecidos de moscas em arenas:
+A arena livre é um **modelo etológico de seleção de ação por motivação**, não uma simulação neural. As vontades, os limiares e as velocidades são valores escolhidos à mão, em unidades virtuais, e não foram calibrados com dados de *Drosophila*. Os comportamentos imitam padrões conhecidos de moscas em arenas:
 
 - quimiotaxia bilateral e temporal;
 - tigmotaxia (andar junto às paredes);
@@ -83,4 +83,14 @@ Depois de provar a fruta amarga, o cheiro dela passa a repelir, mesmo com fome. 
 - sono concentrado à noite com limiar de despertar elevado;
 - aversão aprendida ao amargo.
 
-Ainda assim, não se deve afirmar realismo neural nem fisiológico. Um caminho possível é ligar estas mesmas entradas sensoriais ao conectoma (`fly/connectome-bridge.js`) no lugar da mente heurística, mantendo os testes como critério de comportamento.
+Ainda assim, não se deve afirmar realismo neural nem fisiológico.
+
+## Rede MaleCNS
+
+O modo neural transfere os três arquivos de pesos e conexões sob demanda (cerca de 205 MB). O worker do laboratório inicia o corpo no chão, na posição e direção atuais, com um anel de paredes físicas. A iluminação e a sombra da arena são amostradas em cada olho. As pernas mantêm as aferências de joelho do laboratório; a rede envia eventos à periferia motora e a física devolve a pose dos segmentos. O relógio mostra tempo físico simulado em milissegundos.
+
+No ensaio neural, os estímulos disponíveis são iluminação de cada olho e sombra no chão. Alimento, sede, olfato, aprendizagem de cheiros e marcha em tripé da arena livre pertencem ao controlador comportamental. Ao sair da rede, a arena livre retoma a mosca e as memórias anteriores.
+
+Com WebGL, a cena é tridimensional. Sem WebGL, o navegador projeta os triângulos da mesma anatomia em uma vista dorsal por software. A miniatura mostra a posição da mosca, a região sombreada, os alimentos e a água. Toque nela para alternar entre acompanhamento e visão geral.
+
+A publicação gera `virtual-fly/data/body/arena-rig.json` a partir da hierarquia e da postura terrestre do modelo MuJoCo. Para testar todas as vistas localmente, sirva o conteúdo do artefato de Pages, incluindo os dados gerados pelo workflow.

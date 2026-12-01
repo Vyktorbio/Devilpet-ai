@@ -31,7 +31,7 @@ jobs:
           mkdir -p _site/virtual-fly
           cp index.html _site/
           mkdir -p _site/arena
-          cp arena/index.html arena/app.js arena/world.js arena/mind.js _site/arena/
+          cp arena/index.html arena/arena.css arena/*.js arena/*.mjs _site/arena/
           cp virtual-fly/*.mjs virtual-fly/LICENSE virtual-fly/ATTRIBUTION.md _site/virtual-fly/
           python virtual-fly/package.py snapshot weights.bin _site/virtual-fly/data upstream/canonical/canonical-v1/reference-manifest.json
           node virtual-fly/test.mjs _site/virtual-fly/data > responses.jsonl
@@ -47,7 +47,7 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/mj" --no-audit --no-fund @mujoco/mujoco@3.9.0
           mkdir -p _site/vendor _site/virtual-fly/body _site/virtual-fly/data/mujoco
           cp vendor/three.min.js vendor/LICENSE-three.txt _site/vendor/
-          cp virtual-fly/body/{view.mjs,physics.mjs,credits.txt,Apache-2.0.txt,GPL-3.0.txt} _site/virtual-fly/body/
+          cp virtual-fly/body/{view.mjs,surface.mjs,physics.mjs,credits.txt,Apache-2.0.txt,GPL-3.0.txt} _site/virtual-fly/body/
           cp "$RUNNER_TEMP"/mj/node_modules/@mujoco/mujoco/mujoco.{js,wasm} _site/virtual-fly/data/mujoco/
           cd upstream
           mkdir -p artifacts/tmp
@@ -60,7 +60,9 @@ jobs:
           python ../virtual-fly/body/export.py ../_site/virtual-fly/data/body ../snapshot
           cd ..
           node virtual-fly/body/verify.mjs _site/virtual-fly/data
+          node virtual-fly/body/arena-rig.mjs _site/virtual-fly/data
           node tests/ground-start.mjs _site/virtual-fly
+          node tests/arena-neural.mjs _site/virtual-fly
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site

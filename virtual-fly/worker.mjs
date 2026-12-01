@@ -2,7 +2,7 @@ import {FrozenNetwork} from './engine.mjs';
 import loadMuJoCo from './data/mujoco/mujoco.js';
 import {FlyBody} from './body/physics.mjs';
 let network, ports, body, pendingEye;
-let steps=0, knees;
+let steps=0, knees, arenaLight=null;
 const previousLight={L:null,R:null};
 const receptors=[];
 // A diffuse background and a lateral light source are sampled in world
@@ -17,7 +17,7 @@ function sense(){
     const forwardX=1-2*(y*y+z*z);
     const eyeX=body.data.xpos[i*3]+forwardX+.6*side*lateralX;
     const contrast=.5+.5*Math.sin(2*Math.PI*eyeX/2.5);
-    const light=(.45+.55*Math.max(0,side*(.8*lateralX+.6*lateralZ)))*(.25+.75*contrast);
+    const light=arenaLight?.[eye] ?? (.45+.55*Math.max(0,side*(.8*lateralX+.6*lateralZ)))*(.25+.75*contrast);
     const adapted=previousLight[eye];
     const onset=adapted===null?0:Math.max(0,(light-adapted)/Math.max(.05,adapted));
     previousLight[eye]=adapted===null?light:adapted+.08*(light-adapted);
@@ -46,11 +46,30 @@ onmessage = async ({data}) => {
     if (data?.type === 'load') {
       postMessage({status:'Carregando o corpo articulado…'});
       const [mj, xml, cfg] = await Promise.all([loadMuJoCo(),get('body/body.xml').then(r=>r.text()),get('body/model.json').then(r=>r.json())]);
-      body = new FlyBody(mj,xml,cfg);
+      const habitat=data.arena;
+      let geometry=xml;
+      if(habitat){
+        // The published fly uses explicit collision pairs, including for the floor.
+        const r=habitat.radius/habitat.scale,count=32,walls=[],pairs=[];
+        for(let i=0;i<count;i++){
+          const a=2*Math.PI*i/count;
+          walls.push(`<geom name="arena_wall_${i}" type="box" pos="${(r+.15)*Math.cos(a)} ${(r+.15)*Math.sin(a)} 1.5" euler="0 0 ${a}" size=".15 ${(r+.15)*Math.tan(Math.PI/count)} 1.5" contype="0" conaffinity="0"/>`);
+          for(const part of ['c_thorax_body','c_head_body','c_abdomen4_body'])
+            pairs.push(`<pair geom1="arena_wall_${i}" geom2="virtual_fly/${part}"/>`);
+        }
+        geometry=xml.replace('</worldbody>',walls.join('')+'</worldbody>').replace('</contact>',pairs.join('')+'</contact>');
+      }
+      body = new FlyBody(mj,geometry,cfg);
       const ground=data.start!=='flight';
       if(ground)body.startOnGround();
+      if(habitat){
+        const q=body.data.qpos,half=-habitat.heading/2;
+        q[0]=habitat.x/habitat.scale;q[1]=-habitat.z/habitat.scale;
+        q.set([Math.cos(half),0,0,Math.sin(half)],3);
+        mj.mj_forward(body.model,body.data);
+      }
       const initial=body.pose();
-      postMessage({initial},[initial.buffer]);
+      postMessage({initial,thorax:cfg.thorax},[initial.buffer]);
       ports = await (await get('ports.json')).json();
       knees=ground ? cfg.legs.filter(j=>j.group.endsWith(':femur_tibia_pitch')).map(j=>({
         ...j,afferents:ports.legs[j.group.split(':')[0]]
@@ -65,7 +84,8 @@ onmessage = async ({data}) => {
       return;
     }
     if(data==='L'||data==='R'){pendingEye=data;return;}
-    if(data!=='advance'||!network)return;
+    if((data!=='advance'&&data?.type!=='advance')||!network)return;
+    arenaLight=data?.light??null;
     const samples=[];
     for(let i=0;i<2;i++){
       samples.push(network.step(sense()));
@@ -74,6 +94,6 @@ onmessage = async ({data}) => {
     }
     const pose=body.pose();
     if(!pose.every(Number.isFinite))throw Error('A simulação física perdeu estabilidade.');
-    postMessage({samples,pose,steps,milliseconds:steps*10*body.cfg.dt*1000},[pose.buffer]);
+    postMessage({samples,pose,thorax:body.cfg.thorax,steps,milliseconds:steps*10*body.cfg.dt*1000},[pose.buffer]);
   } catch (err) { postMessage({error:err.message}); }
 };
