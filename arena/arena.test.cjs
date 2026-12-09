@@ -154,3 +154,23 @@ test('mundo e mosca salvos voltam iguais; dados corrompidos são recusados',()=>
   const far=W.loadFly({...data.fly,x:999,z:0},world);
   assert.ok(Math.hypot(far.x,far.z)<world.radius);
 });
+
+test('fuga tem prioridade sobre aversão gustativa',()=>{
+  const a=arena({mind:{energy:.2,water:.95}});
+  W.addFood(a.world,'amarga',0,0);
+  a.step(DT);
+  assert.ok(a.mind.disgustTimer>0);
+  W.addThreat(a.world,a.fly.x+.1,a.fly.z);
+  run(a,.5);
+  assert.equal(a.mind.mode,'fugir');
+  assert.ok(a.fly.flying);
+});
+test('restauração preserva ameaças ativas e seus identificadores',()=>{
+  const a=arena();
+  W.addThreat(a.world,2,1);
+  W.stepWorld(a.world,.2);
+  const saved=JSON.parse(JSON.stringify(a.world));
+  const restored=W.loadWorld(saved);
+  assert.deepEqual(restored.threats,saved.threats);
+  assert.equal(restored.nextId,saved.nextId);
+});
