@@ -22,7 +22,7 @@ function loadArena(){
   }catch(err){console.warn('Memória salva ignorada:',err);return null;}
 }
 function saveArena(){
-  try{localStorage.setItem(SAVE_KEY,JSON.stringify({version:1,world:arena.world,fly:arena.fly,mind:arena.mind.snapshot()}));}
+  try{localStorage.setItem(SAVE_KEY,JSON.stringify({version:1,world:neural?.state?.milliseconds>0?neural.world:arena.world,fly:neural?.state?.milliseconds>0?neural.state.fly:arena.fly,mind:arena.mind.snapshot()}));}
   catch(err){/* armazenamento indisponível: a mosca vive só nesta aba */}
 }
 let arena=loadArena()||freshArena();
@@ -119,7 +119,11 @@ function modeUI(active){
   chooseTool(active?'sombra':'banana');setPaused(false);
 }
 function leaveNeural(){
-  neural?.session?.stop();neural=null;acc=0;modeUI(false);updateHud();
+  if(neural?.state?.milliseconds>0){
+    arena.world=neural.world;arena.fly=A.loadFly(neural.state.fly,arena.world);
+    arena.lastFrame=null;arena.lastOutput=null;
+  }
+  neural?.session?.stop();neural=null;acc=0;modeUI(false);saveArena();updateHud();
 }
 $('#mode').onchange=()=>{
   if($('#mode').value==='free'){leaveNeural();return;}
@@ -133,7 +137,7 @@ $('#mode').onchange=()=>{
       trial.state=state;
       for(const b of document.querySelectorAll('[data-eye]'))b.disabled=paused||state.status!=='Rede ativa';
       updateHud();
-    },fail);
+    },fail,arena.mind);
   }catch(err){fail(err.message);}
 };
 const DRIVES=[['fome','Fome'],['sede','Sede'],['sono','Sono'],['medo','Medo'],['curiosidade','Curiosidade'],['limpeza','Limpeza']];
@@ -206,7 +210,7 @@ function frame(now){
     if(now-lastMap>120){drawLocator(locator,w,f);lastMap=now;}
   }
   if(!neural&&now-lastHud>220){updateHud();lastHud=now;}
-  if(!neural&&now-lastSave>5000){saveArena();lastSave=now;}
+  if(now-lastSave>5000){saveArena();lastSave=now;}
 }
 addEventListener('pagehide',saveArena);
 document.addEventListener('visibilitychange',()=>{prev=performance.now();if(document.hidden)saveArena();});
