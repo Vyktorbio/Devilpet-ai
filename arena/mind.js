@@ -196,7 +196,7 @@ class FlyMind{
       }
     }else if(!t.identity)this.tasting=null;
 
-    if(this.disgustTimer>0)return {motor:{forward:.9,turn:this.walkBias*.8+this.wallTurn(frame),fly:false},act:{}};
+    if(this.disgustTimer>0&&this.mode!=='fugir')return {motor:{forward:.9,turn:this.walkBias*.8+this.wallTurn(frame),fly:false},act:{}};
 
     switch(this.mode){
       case 'fugir':{
