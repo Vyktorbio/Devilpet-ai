@@ -211,7 +211,12 @@ function loadWorld(data){
     const item=addWater(world,num(w?.x,'water'),num(w?.z,'water'));
     item.id=num(w.id,'water')|0;item.amount=clamp(w.amount);
   }
-  const ids=[...world.foods,...world.waters].map(x=>x.id);
+  for(const t of (Array.isArray(data.threats)?data.threats:[]).slice(-LIMITS.threats)){
+    const duration=num(t.duration,'threat'),age=num(t.age,'threat');
+    if(duration<=0||age<0||age>duration+.4)continue;
+    world.threats.push({id:num(t.id,'threat')|0,x:num(t.x,'threat'),z:num(t.z,'threat'),age,duration});
+  }
+  const ids=[...world.foods,...world.waters,...world.threats].map(x=>x.id);
   world.nextId=Math.max(1,num(data.nextId,'nextId')|0,...ids.map(i=>i+1));
   return world;
 }
