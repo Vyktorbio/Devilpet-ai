@@ -1,10 +1,11 @@
 import {BODY_SCALE} from './fly.mjs';
 
 // Wrap the laboratory worker without letting its in-flight messages outlive a session.
-export function startNeural(world,fly,onUpdate,onFail) {
+export function startNeural(world,fly,onUpdate,onFail,mind=null) {
   const worker=new Worker(new URL('../virtual-fly/worker.mjs',import.meta.url),{type:'module'});
   let stopped=false,busy=false,ready=false,elapsed=0;
   const f={...fly,altitude:0,flying:false};
+  let groundHeight=null;
   const state={fly:f,pose:null,milliseconds:0,motors:0,status:'Carregando corpo e rede…'};
   const fail=message=>{if(stopped)return;stop();onFail(message);};
   function stop(){stopped=true;worker.terminate();}
@@ -17,15 +18,25 @@ export function startNeural(world,fly,onUpdate,onFail) {
     if(data.initial||data.pose){
       state.pose=data.pose||data.initial;
       const i=data.thorax*7;
-      f.x=state.pose[i]*BODY_SCALE;f.z=-state.pose[i+1]*BODY_SCALE;
+      const nx=state.pose[i]*BODY_SCALE,nz=-state.pose[i+1]*BODY_SCALE;
+      const dt=(data.milliseconds-elapsed)/1000;
+      if(dt>0){const d=Math.hypot(nx-f.x,nz-f.z);f.speed=d/dt;f.odometer+=d;}
+      f.x=nx;f.z=nz;
       f.height=state.pose[i+2]*BODY_SCALE;
+      if(groundHeight===null)groundHeight=f.height;
+      f.altitude=Math.max(0,f.height-groundHeight);f.flying=f.altitude>.3;
       const [w,x,y,z]=state.pose.subarray(i+3,i+7);
       f.heading=-Math.atan2(2*(w*z+x*y),1-2*(y*y+z*z));
     }
     if(data.samples){
       busy=false;state.milliseconds=data.milliseconds;
       state.motors=data.samples.reduce((sum,s)=>sum+s.motor,0);
-      DevilPetArena.stepWorld(world,(data.milliseconds-elapsed)/1000);
+      const dt=(data.milliseconds-elapsed)/1000;
+      if(mind&&dt>0){
+        const frame=DevilPetArena.sense(world,f);
+        mind.time+=dt;mind.metabolism(frame,dt);
+      }
+      DevilPetArena.stepWorld(world,dt);
       elapsed=data.milliseconds;
     }
     onUpdate(state);
