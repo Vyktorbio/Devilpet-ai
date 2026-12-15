@@ -162,8 +162,11 @@ function updateHud(){
   const st=arena.mind.status(frame),c=A.clock(arena.world);
   const pad=n=>String(n).padStart(2,'0');
   $('#clock').textContent=`Dia ${c.day} · ${pad(c.hour)}:${pad(c.minute)} ${c.light>.35?'☀️':'🌙'}`;
-  $('#want-icon').textContent=st.asleep?'💤':st.icon;
-  $('#want-label').textContent=st.asleep?'Dormindo':st.label;
+  const doing=st.asleep?['💤','Dormindo']:arena.fly.flying?['🪽',st.flight==='fuga'?'Fugindo em voo':st.flight==='busca'?'Voando para procurar':'Voando']
+    :arena.lastOutput?.act?.eat?['🍌','Comendo']:arena.lastOutput?.act?.drink?['💧','Bebendo']
+    :st.mode==='limpar'?['🧼',arena.lastOutput?.act?.groom==='asas'?'Limpando as asas':'Limpando a cabeça']:[st.icon,st.label];
+  $('#want-icon').textContent=doing[0];
+  $('#want-label').textContent=doing[1];
   const last=st.thoughts[st.thoughts.length-1];
   $('#thought').textContent=last?last.text:'…';
   for(const r of driveRows){const v=st.drives[r.key];r.fill.style.width=(v*100).toFixed(0)+'%';r.out.textContent=Math.round(v*100);}
@@ -182,10 +185,21 @@ function updateHud(){
     for(const th of st.thoughts.slice().reverse()){const li=document.createElement('li');li.textContent=th.text;log.append(li);}
   }
   const s=st.stats;
-  $('#stats').textContent=`Refeições ${s.meals} · Goles ${s.drinks} · Sonecas ${s.sleeps} · Fugas ${s.escapes} · Andou ${Math.round(arena.fly.odometer)} corpos`;
+  $('#stats').textContent=`Refeições ${s.meals} · Goles ${s.drinks} · Sonecas ${s.sleeps} · Fugas ${s.escapes} · Voos ${s.flights||0} · Andou ${Math.round(arena.fly.odometer)} corpos`;
 }
 
 
+// The simulation runs at 30 Hz; the screen shows the body between two steps.
+const shown={prev:null};
+const unwrap=(a,b)=>a+Math.atan2(Math.sin(b-a),Math.cos(b-a));
+function interpolated(fly,t){
+  const p=shown.prev;
+  if(!p||Math.hypot(fly.x-p.x,fly.z-p.z)>2)return fly;
+  const mix=(a,b)=>a+(b-a)*t;
+  return {...fly,x:mix(p.x,fly.x),z:mix(p.z,fly.z),altitude:mix(p.altitude,fly.altitude),speed:mix(p.speed,fly.speed),
+    turnRate:mix(p.turnRate||0,fly.turnRate||0),heading:mix(p.heading,unwrap(p.heading,fly.heading)),
+    gait:mix(p.gait,unwrap(p.gait,fly.gait)),bank:mix(p.bank||0,fly.bank||0),pitch:mix(p.pitch||0,fly.pitch||0)};
+}
 const locator=$('#locator canvas');
 $('#locator').onclick=()=>$('#follow').click();
 let prev=performance.now(),acc=0,lastHud=0,lastSave=prev,lastDraw=0,lastMap=0;
@@ -197,14 +211,16 @@ function frame(now){
     if(neural)neural.session?.advance();
     else{
       acc+=elapsed*SPEEDS[speedIndex];
-      while(acc>=DT){arena.step(DT);acc-=DT;}
+      if(acc>=DT)shown.prev={...arena.fly};
+      while(acc>=DT){arena.step(DT);acc-=DT;if(acc>=DT)shown.prev={...arena.fly};}
     }
   }
   if(view.name!=='Vista dorsal 2D'||now-lastDraw>=32){
-    const f=neural?.state?.fly??arena.fly,w=neural?.world??arena.world;
+    const w=neural?.world??arena.world;
+    const f=neural?.state?.fly??interpolated(arena.fly,paused?1:acc/DT);
     if(body){
       if(neural?.state?.pose)body.physical(neural.state.pose);
-      else body.free(f,arena.mind.mode,arena.lastOutput?.act??{},w.time);
+      else body.free(f,arena.mind.mode,arena.lastOutput?.act??{},w.time-(paused?0:DT-acc));
     }
     view.draw({world:w,fly:f,follow});lastDraw=now;
     if(now-lastMap>120){drawLocator(locator,w,f);lastMap=now;}

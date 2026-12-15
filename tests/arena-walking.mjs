@@ -39,7 +39,7 @@ const fly = {x:4,z:-3,heading:.91,speed:2,flying:false,altitude:0,gait:0};
 let maxError = 0;
 for (let sample = 0; sample <= 200; sample += 4) {
   fly.gait = Math.PI * sample / 200;
-  body.free(fly,'explorar',{},sample/100);
+  body.free(fly,'explorar',{},sample/100,{planted:false});
   body.group.updateMatrixWorld(true);
   const rootNode = body.nodes[cfg.thorax];
   rootNode.getWorldPosition(pos);
@@ -47,8 +47,11 @@ for (let sample = 0; sample <= 200; sample += 4) {
   rootNode.getWorldQuaternion(actual).premultiply(inverse.copy(basis).invert());
   assert(1-2*(actual.x**2+actual.y**2) > .94, 'thorax rolled over');
   data.qpos.set([pos.x/BODY_SCALE,-pos.z/BODY_SCALE,pos.y/BODY_SCALE,actual.w,actual.x,actual.y,actual.z],0);
+  // The arena remaps the stepping phase so the stance tripod sweeps uniformly.
+  const u = sample/200, mapped = 200*(Math.floor(u) + body.phase(u - Math.floor(u)));
   for (const j of joints) {
-    const value = j.samples[(sample+j.phase)%200];
+    const bin = (mapped + j.phase) % 200, first = Math.floor(bin);
+    const value = j.samples[first] + (j.samples[(first+1)%200] - j.samples[first]) * (bin - first);
     data.qpos[j.q] = Math.max(model.jnt_range[2*j.id], Math.min(model.jnt_range[2*j.id+1],value));
   }
   mj.mj_kinematics(model,data);
@@ -85,6 +88,32 @@ for (let sample = 0; sample <= 200; sample += 4) {
 }
 assert(maxError < 1e-4, 'MuJoCo position error '+maxError);
 assert(travel.every(mm=>mm>1), 'all six tarsi must travel during a stride');
+// The world's stepping cadence must match the stride of the loaded body.
+const world = createRequire(import.meta.url)(resolve(root, '../arena/world.js'));
+assert(Math.abs(body.stride - world.WALK_STRIDE) < .02*world.WALK_STRIDE, 'stride '+body.stride);
+// Planted feet: while the body walks and turns, fully loaded tarsi barely move.
+{
+  const walker = {...fly, x:0, z:0, heading:0, speed:2.4, turnRate:0, gait:0};
+  let last = null, lastWeights = null; const slips = [];
+  for (let i = 0; i < 360; i++) {
+    const dt = 1/60;
+    walker.turnRate = 1.2*Math.sin(i/40);
+    walker.heading += walker.turnRate*dt;
+    walker.x += Math.cos(walker.heading)*walker.speed*dt; walker.z += Math.sin(walker.heading)*walker.speed*dt;
+    walker.gait += Math.PI*dt*(walker.speed+Math.abs(walker.turnRate)*.35)/world.WALK_STRIDE;
+    body.free(walker,'explorar',{},i*dt);
+    body.group.updateMatrixWorld(true);
+    const feet = tarsi.map(t => t.getWorldPosition(new THREE.Vector3()));
+    const weights = body.contact.weights.slice();
+    if (last) for (let k = 0; k < 6; k++) if (weights[k] > .99 && lastWeights[k] > .99)
+      slips.push(Math.hypot(feet[k].x-last[k].x, feet[k].z-last[k].z)/(walker.speed*dt));
+    last = feet; lastWeights = weights;
+  }
+  slips.sort((a,b)=>a-b);
+  assert(slips.length > 300, 'stance samples '+slips.length);
+  assert(slips[slips.length>>1] < .05, 'median stance slip '+slips[slips.length>>1]);
+  assert(slips[Math.floor(.9*slips.length)] < .35, 'p90 stance slip '+slips[Math.floor(.9*slips.length)]);
+}
 body.free({...fly, flying:true, altitude:3},'fugir',{},1.123);
 for(const foot of tarsi) assert(foot.getWorldPosition(vector).y > 1);
 console.log('Validated 42 walking channels, 6 moving feet, tripod support and '+(model.nbody-1)+' segment poses.');

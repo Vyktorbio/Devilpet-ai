@@ -155,7 +155,8 @@ function draw({world,fly,follow}){
   shadow.position.set(fly.x,.035,fly.z);shadow.material.opacity=.22/(1+Math.max(0,h-1)*.4);
   goal.set(follow?fly.x:0,follow?h:0,follow?fly.z:0);
   view.target.lerp(goal,.18);
-  const d=follow?view.dist:view.overview/Math.min(1,camera.aspect),el=follow?view.el:view.wideEl;
+  // Em tela retrato a câmera recua para a mosca inteira caber na largura.
+  const d=follow?view.dist/Math.pow(Math.min(1,camera.aspect),.75):view.overview/Math.min(1,camera.aspect),el=follow?view.el:view.wideEl;
   camera.position.set(view.target.x+d*Math.cos(el)*Math.cos(view.az),view.target.y+d*Math.sin(el),view.target.z+d*Math.cos(el)*Math.sin(view.az));
   camera.lookAt(view.target);renderer.render(scene,camera);
 }
