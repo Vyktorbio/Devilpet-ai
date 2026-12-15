@@ -112,11 +112,12 @@ $('#reset').onclick=()=>{
 };
 function modeUI(active){
   $('#mode').value=active?'neural':'free';
-  for(const b of document.querySelectorAll('[data-tool]'))b.hidden=active&&b.dataset.tool!=='sombra';
+  for(const b of document.querySelectorAll('[data-tool]'))b.hidden=active&&!['banana','levedura','sombra'].includes(b.dataset.tool);
+  $('#training').hidden=!active;
   for(const b of document.querySelectorAll('[data-eye]')){b.hidden=!active;b.disabled=true;}
   $('#neural-info').hidden=!active;$('#behavior').hidden=active;
   $('#speed').hidden=active;$('#reset').hidden=active;
-  chooseTool(active?'sombra':'banana');setPaused(false);
+  chooseTool('banana');setPaused(false);
 }
 function leaveNeural(){
   if(neural?.state?.milliseconds>0){
@@ -125,16 +126,58 @@ function leaveNeural(){
   }
   neural?.session?.stop();neural=null;acc=0;modeUI(false);saveArena();updateHud();
 }
+let lastResult=null, baseline=null;
+function lessonHud(state){
+  for(const b of document.querySelectorAll('[data-condition]'))
+    b.disabled=state.status!=='Rede ativa'||!!state.trainingBusy;
+  const s=state.lesson;
+  if(state.trainingBusy)$('#training-state').textContent='Executando o ensaio…';
+  else if(s)$('#training-state').textContent='Pareamentos A: '+s.pairings.A+' · B: '+s.pairings.B+' · '+s.adjusted+' sinapses alteradas.';
+  const result=state.result;
+  if(!result||result===lastResult)return;
+  lastResult=result;
+  const report=$('#training-report');
+  if(result.action==='reset'){baseline=null;report.textContent='Treino zerado. Pesos originais restaurados.';}
+  if(result.action==='puff')report.textContent='Cheiro '+result.cue+' solto na arena, sem prêmio.';
+  if(result.action==='reward')report.textContent='Cheiro '+result.reading.label+' pareado. Meça A e B sem prêmio para comparar.';
+  if(result.action==='probe'){
+    if(!s.adjusted)baseline=result.readings;
+    report.replaceChildren();
+    for(const [i,x] of result.readings.entries()){
+      const row=document.createElement('p');
+      const ref=baseline?.[i];
+      const delta=ref?x.profile.reduce((a,b,j)=>a+Math.abs(b-ref.profile[j]),0):null;
+      row.textContent='Cheiro '+x.label+': '+x.mbon+' eventos na saída olfativa · '+x.motor+' motores'+
+        (delta===null?'':' · diferença do perfil: '+delta);
+      report.append(row);
+    }
+    const foot=document.createElement('small');
+    foot.textContent=baseline?'Comparação com a primeira medição. Uma mudança em A e B não prova aprendizado seletivo.':
+      'Para ter referência inicial, zere o treino e meça antes de premiar.';
+    report.append(foot);
+  }
+}
+for(const button of document.querySelectorAll('[data-condition]')){
+  button.onclick=()=>neural?.session?.condition(button.dataset.condition,$('#training-cue').value);
+}
 $('#mode').onchange=()=>{
   if($('#mode').value==='free'){leaveNeural();return;}
   saveArena();
   const trial={world:structuredClone(arena.world),state:null};
-  neural=trial;modeUI(true);updateHud();
-  const fail=message=>{if(neural!==trial)return;leaveNeural();notice('Arena livre retomada. '+message);};
+  neural=trial;lastResult=null;baseline=null;modeUI(true);updateHud();
+  $('#training-report').textContent='';
+  $('#training-state').textContent='Carregando a rede. O treino fica só nesta sessão.';
+  for(const b of document.querySelectorAll('[data-condition]'))b.disabled=true;
+  const fail=message=>{
+    if(neural!==trial)return;
+    trial.state={status:'Rede indisponível',milliseconds:0,motors:0};
+    setPaused(true);lessonHud(trial.state);updateHud();
+    notice(message+' Recarregue para tentar de novo ou escolha Arena livre manualmente.');
+  };
   try{
     trial.session=startNeural(trial.world,arena.fly,state=>{
       if(neural!==trial)return;
-      trial.state=state;
+      trial.state=state;lessonHud(state);
       for(const b of document.querySelectorAll('[data-eye]'))b.disabled=paused||state.status!=='Rede ativa';
       updateHud();
     },fail,arena.mind);
@@ -220,7 +263,7 @@ function frame(now){
     const f=neural?.state?.fly??interpolated(arena.fly,paused?1:acc/DT);
     if(body){
       if(neural?.state?.pose)body.physical(neural.state.pose);
-      else body.free(f,arena.mind.mode,arena.lastOutput?.act??{},w.time-(paused?0:DT-acc));
+      else if(!neural)body.free(f,arena.mind.mode,arena.lastOutput?.act??{},w.time-(paused?0:DT-acc));
     }
     view.draw({world:w,fly:f,follow});lastDraw=now;
     if(now-lastMap>120){drawLocator(locator,w,f);lastMap=now;}
@@ -230,5 +273,5 @@ function frame(now){
 }
 addEventListener('pagehide',saveArena);
 document.addEventListener('visibilitychange',()=>{prev=performance.now();if(document.hidden)saveArena();});
-chooseTool('banana');updateHud();loadBody();requestAnimationFrame(frame);
+chooseTool('banana');updateHud();loadBody();$('#mode').onchange();requestAnimationFrame(frame);
 window.devilpetArena=()=>arena;

@@ -1,7 +1,9 @@
 import {FrozenNetwork} from './engine.mjs';
+import {Conditioning} from './conditioning.mjs';
 import loadMuJoCo from './data/mujoco/mujoco.js';
 import {FlyBody} from './body/physics.mjs';
-let network, ports, body, pendingEye;
+let network, ports, body, pendingEye, school=null, odor=null;
+let puff=null, puffSteps=0;
 let steps=0, knees, arenaLight=null;
 const previousLight={L:null,R:null};
 const receptors=[];
@@ -34,6 +36,14 @@ function sense(){
     for(const id of afferents)if(Math.random()<probability)receptors.push(id);
   }
   pendingEye=null;
+  if(school){
+    for(const cue of ['A','B']){
+      const level=Math.max(0,Math.min(1,Number(odor?.[cue])||0));
+      if((puff===cue&&puffSteps>0&&steps%4===0)||((level>0)&&Math.random()<level*.16))
+        receptors.push(...school.groups[cue]);
+    }
+    if(puffSteps>0)puffSteps--;
+  }
   return receptors;
 }
 async function get(name) {
@@ -80,12 +90,33 @@ onmessage = async ({data}) => {
         arrays.push(new Type(await (await get(name+'.bin')).arrayBuffer()));
       }
       network = new FrozenNetwork(...arrays, ports.motor);
-      postMessage({ready:true});
+      school=null;odor=null;puff=null;puffSteps=0;
+      if(data.training){
+        const response=await fetch(new URL('./training-ports.json',import.meta.url));
+        if(!response.ok)throw Error('O mapa de neurônios do treino não carregou.');
+        school=new Conditioning(network,await response.json());
+      }
+      postMessage({ready:true,lesson:school?.status()});
       return;
     }
     if(data==='L'||data==='R'){pendingEye=data;return;}
+    if(data?.type==='condition'&&school){
+      if(data.action==='reset'){school.reset();postMessage({lesson:school.status(),result:{action:'reset'}});return;}
+      if(data.action==='puff' && ['A','B'].includes(data.cue)){
+        puff=data.cue;puffSteps=48;postMessage({lesson:school.status(),result:{action:'puff',cue:puff}});return;
+      }
+      if(data.action==='probe'){
+        const readings=['A','B'].map(cue=>school.simulate(cue));
+        postMessage({lesson:school.status(),result:{action:'probe',readings}});return;
+      }
+      if(data.action==='reward'){
+        const reading=school.simulate(data.cue,{pair:true});
+        postMessage({lesson:school.status(),result:{action:'reward',reading}});return;
+      }
+    }
     if((data!=='advance'&&data?.type!=='advance')||!network)return;
     arenaLight=data?.light??null;
+    odor=data?.odor??null;
     const samples=[];
     for(let i=0;i<2;i++){
       samples.push(network.step(sense()));

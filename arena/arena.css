@@ -38,3 +38,13 @@ p,li{font-size:.85rem}p{color:var(--mute);margin:6px 0 9px}
 #locator canvas{display:block;width:100%;height:100%}
 #notice{top:calc(max(12px,env(safe-area-inset-top)) + 159px)}
 @media(max-width:700px){#locator{right:7px;top:calc(max(6px,env(safe-area-inset-top)) + 57px);width:58px;height:58px}#notice{top:auto}}
+
+#training{max-width:min(520px,calc(100vw - 24px));padding:.65rem .8rem;font-size:.82rem;align-self:center}
+#training[hidden]{display:none}
+#training summary{cursor:pointer;font-weight:700}
+#training p{margin:.38rem 0;line-height:1.3}
+#training label{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap}
+#training .training-buttons{display:flex;gap:.35rem;flex-wrap:wrap;margin-top:.4rem}
+#training button{min-height:36px}
+#training-report small{display:block;color:#d7dfd3}
+@media (max-height:650px){#training{max-height:32vh;overflow:auto}}

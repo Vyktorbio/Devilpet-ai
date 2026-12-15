@@ -11,7 +11,7 @@
 <canvas id="scene" aria-label="Habitat da Diabinha. Toque no chão para aplicar a ferramenta selecionada."></canvas>
 <header class="top panel">
   <div class="brand"><h1>DevilFly</h1><span class="divider"></span><span id="view-name">Habitat</span></div>
-  <div class="modes"><select id="mode" aria-label="Modo de simulação"><option value="free">Arena livre</option><option value="neural">Rede MaleCNS · 205 MB</option></select><a href="../">Laboratório</a></div>
+  <div class="modes"><select id="mode" aria-label="Modo de simulação"><option value="neural" selected>Rede MaleCNS · 205 MB</option><option value="free">Arena livre (sem MaleCNS)</option></select><a href="../">Laboratório</a></div>
 </header>
 <section id="hud" class="panel" aria-label="Estado da mosca">
   <header><h2>Diabinha</h2><span id="clock">—</span></header>
@@ -20,7 +20,7 @@
     <div id="behavior"><p>Marcha do FlyGym · 7 movimentos articulares por perna.</p><p id="thought"></p><h3>Vontades</h3><div id="drives"></div>
     <h3>Memória de cheiros</h3><ul id="memory"></ul>
     <details><summary>Histórico</summary><ol id="log" reversed></ol></details><p id="stats"></p></div>
-    <p id="neural-info" hidden>A luz do habitat e a flexão das pernas alimentam a rede. Os eventos motores movem as articulações no MuJoCo. O tempo físico avança em câmera lenta.</p>
+    <p id="neural-info" hidden>A rede recebe luz, flexão das pernas e dois sinais de cheiro. As articulações respondem à rede em câmera lenta. A resposta neural não prova preferência ou caminhada até a fonte.</p>
   </details>
 </section>
 <button id="locator" aria-label="Alternar entre seguir a mosca e ver toda a arena" title="Alternar vista"><canvas width="148" height="148" aria-hidden="true"></canvas></button>
@@ -33,6 +33,19 @@
     <button data-tool="sombra" aria-pressed="false">✋ Assustar</button>
     <button data-eye="L" hidden>Olho esquerdo</button><button data-eye="R" hidden>Olho direito</button>
   </nav>
+  <details id="training" class="panel" open>
+    <summary>Adestramento experimental</summary>
+    <p>Coloque banana (sinal A) ou levedura (sinal B) no chão. São rótulos de jogo: os dois sinais não simulam as moléculas desses cheiros.</p>
+    <label>Cheiro do treino <select id="training-cue"><option value="A">A · banana</option><option value="B">B · levedura</option></select></label>
+    <div class="training-buttons">
+      <button data-condition="puff" disabled>Soltar cheiro</button>
+      <button data-condition="reward" disabled>Parear com recompensa</button>
+      <button data-condition="probe" disabled>Medir A e B sem prêmio</button>
+      <button data-condition="reset" disabled>Zerar treino</button>
+    </div>
+    <p id="training-state" aria-live="polite">Aguardando a rede. O treino fica só nesta sessão.</p>
+    <div id="training-report" aria-live="polite"></div>
+  </details>
   <nav class="panel controls" aria-label="Simulação e câmera">
     <button id="pause" aria-pressed="false">Pausar</button><button id="speed" aria-label="Velocidade da arena">1×</button>
     <button id="follow" aria-pressed="true">Seguir</button><button id="closer" aria-label="Aproximar">+</button><button id="farther" aria-label="Afastar">−</button>
