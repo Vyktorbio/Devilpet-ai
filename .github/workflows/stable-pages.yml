@@ -32,7 +32,7 @@ jobs:
           cp index.html _site/
           mkdir -p _site/arena
           cp arena/index.html arena/arena.css arena/*.js arena/*.mjs _site/arena/
-          cp virtual-fly/*.mjs virtual-fly/LICENSE virtual-fly/ATTRIBUTION.md _site/virtual-fly/
+          cp virtual-fly/*.mjs virtual-fly/training-ports.json virtual-fly/LICENSE virtual-fly/ATTRIBUTION.md _site/virtual-fly/
           python virtual-fly/package.py snapshot weights.bin _site/virtual-fly/data upstream/canonical/canonical-v1/reference-manifest.json
           node virtual-fly/test.mjs _site/virtual-fly/data > responses.jsonl
           cargo run --release --manifest-path virtual-fly/reference/Cargo.toml -- snapshot weights.bin _site/virtual-fly/data/ports.json responses.jsonl
@@ -64,6 +64,8 @@ jobs:
           node tests/ground-start.mjs _site/virtual-fly
           node tests/arena-neural.mjs _site/virtual-fly
           node tests/arena-walking.mjs _site/virtual-fly
+          node tests/conditioning.mjs _site/virtual-fly
+          node tests/conditioning-worker.mjs _site/virtual-fly
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site

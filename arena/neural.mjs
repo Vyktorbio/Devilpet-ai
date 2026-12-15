@@ -15,6 +15,8 @@ export function startNeural(world,fly,onUpdate,onFail,mind=null) {
     if(data.error){fail(data.error);return;}
     if(data.status)state.status=data.status;
     if(data.ready){ready=true;state.status='Rede ativa';}
+    if(data.lesson) state.lesson=data.lesson;
+    if(data.result){state.result=data.result;state.trainingBusy=false;}
     if(data.initial||data.pose){
       state.pose=data.pose||data.initial;
       const i=data.thorax*7;
@@ -41,7 +43,7 @@ export function startNeural(world,fly,onUpdate,onFail,mind=null) {
     }
     onUpdate(state);
   };
-  worker.postMessage({type:'load',start:'ground',arena:{scale:BODY_SCALE,radius:world.radius,x:f.x,z:f.z,heading:f.heading}});
+  worker.postMessage({type:'load',start:'ground',training:true,arena:{scale:BODY_SCALE,radius:world.radius,x:f.x,z:f.z,heading:f.heading}});
   function advance(){
     if(!ready||busy||stopped)return;
     busy=true;
@@ -57,7 +59,19 @@ export function startNeural(world,fly,onUpdate,onFail,mind=null) {
       }
       return Math.max(0,Math.min(1,light));
     };
-    worker.postMessage({type:'advance',light:{L:eye(1),R:eye(-1)}});
+    const smell={A:0,B:0};
+    const frame=DevilPetArena.sense(world,f);
+    for(const source of frame.odors) {
+      const cue=source.identity==='banana'?'A':source.identity==='levedura'?'B':null;
+      if(cue)smell[cue]=Math.max(source.left,source.right,0);
+    }
+    worker.postMessage({type:'advance',light:{L:eye(1),R:eye(-1)},odor:smell});
   }
-  return {advance,stop,eye(side){if(ready)worker.postMessage(side);}};
+  return {advance,stop,eye(side){if(ready)worker.postMessage(side);},
+    condition(action,cue){
+      if(!ready||stopped||state.trainingBusy)return;
+      state.trainingBusy=true;
+      onUpdate(state);
+      worker.postMessage({type:'condition',action,cue});
+    }};
 }
