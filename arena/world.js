@@ -147,22 +147,34 @@ function sense(world,fly){
     walls:{left:wall(.7),front:wall(0),right:wall(-.7)},
     taste:{identity:food?food.identity:null,sugar:food?food.sugar:0,bitter:food?food.bitter:0,water:!!touching.water},
     looming:{left:loomL,right:loomR},
-    body:{speed:clamp(fly.speed/13),flying:!!fly.flying}
+    body:{speed:clamp(fly.speed/11),turn:fly.turnRate||0,flying:!!fly.flying,height:clamp(fly.altitude/3)}
   };
 }
 
+// Distância que o corpo percorre num ciclo completo de passos (dois tripés).
+// Vem da reprodução dos passos medidos no FlyBody; tests/arena-walking.mjs
+// confere este valor com o corpo carregado.
+const WALK_STRIDE=1.74;
+
 function createFly({x=0,z=0,heading=0}={}){
-  return {x,z,heading,speed:0,altitude:0,flying:false,gait:0,odometer:0,wallHits:0};
+  return {x,z,heading,speed:0,turnRate:0,climb:0,altitude:0,flying:false,gait:0,odometer:0,wallHits:0};
 }
 
 // Corpo: recebe só comandos motores (andar, virar, voar).
 function stepBody(world,fly,motor,dt){
   const wantsFlight=!!motor.fly;
-  const maxV=wantsFlight?13:4;
+  const maxV=wantsFlight?11:4;
   const target=clamp(motor.forward)*maxV;
   fly.speed+=(target-fly.speed)*Math.min(1,dt*(wantsFlight?4:8));
-  fly.heading=wrap(fly.heading+clamp(motor.turn,-1,1)*(wantsFlight?2.4:4.5)*dt);
-  fly.altitude+=((wantsFlight?3:0)-fly.altitude)*Math.min(1,dt*3);
+  // A rotação também tem inércia. Em voo, a sacada é um giro rápido e curto.
+  const turnTarget=clamp(motor.turn,-1,1)*(wantsFlight?(motor.saccade?9:2.4):4.5);
+  fly.turnRate=(fly.turnRate||0)+(turnTarget-(fly.turnRate||0))*Math.min(1,dt*(wantsFlight?(motor.saccade?20:6):12));
+  fly.heading=wrap(fly.heading+fly.turnRate*dt);
+  const height=wantsFlight?clamp(Number.isFinite(motor.height)?motor.height:3,0,3):0;
+  const before=fly.altitude;
+  fly.altitude+=(height-fly.altitude)*Math.min(1,dt*(height>fly.altitude?2.5:1.6));
+  if(!wantsFlight&&fly.altitude<.02)fly.altitude=0;
+  fly.climb=(fly.altitude-before)/dt;
   fly.flying=wantsFlight||fly.altitude>.15;
   let nx=fly.x+Math.cos(fly.heading)*fly.speed*dt;
   let nz=fly.z+Math.sin(fly.heading)*fly.speed*dt;
@@ -176,7 +188,12 @@ function stepBody(world,fly,motor,dt){
   }
   fly.odometer+=Math.hypot(nx-fly.x,nz-fly.z);
   fly.x=nx;fly.z=nz;
-  fly.gait=(fly.gait+fly.speed*dt*3)%TAU;
+  // Um ciclo de passos (gait += π) cobre WALK_STRIDE. Abaixo de 0,8 a passada
+  // encurta, então a cadência não cai a zero. Girar no lugar também exige passos.
+  if(fly.altitude<1.2){
+    const amplitude=clamp(fly.speed/.8,.3,1);
+    fly.gait=(fly.gait+Math.PI*dt*(fly.speed+Math.abs(fly.turnRate)*.35)/(WALK_STRIDE*amplitude))%TAU;
+  }
 }
 
 function stepWorld(world,dt){
@@ -224,12 +241,13 @@ function loadFly(data,world){
   const fly=createFly();
   for(const k of Object.keys(fly)){
     if(k==='flying')continue;
+    if((k==='turnRate'||k==='climb')&&data?.[k]===undefined)continue;
     if(!Number.isFinite(data?.[k]))throw new TypeError('mosca inválida: '+k);
     fly[k]=data[k];
   }
   const r=Math.hypot(fly.x,fly.z),lim=world.radius-.7;
   if(r>lim){fly.x*=lim/r;fly.z*=lim/r;}
-  fly.altitude=clamp(fly.altitude,0,3);fly.speed=clamp(fly.speed,0,13);fly.flying=fly.altitude>.15;
+  fly.altitude=clamp(fly.altitude,0,3);fly.speed=clamp(fly.speed,0,11);fly.flying=fly.altitude>.15;
   return fly;
 }
 
@@ -265,7 +283,7 @@ class Arena{
   }
 }
 
-const api=Object.freeze({KINDS,LIMITS,createWorld,createFly,addFood,addWater,addThreat,
+const api=Object.freeze({KINDS,LIMITS,WALK_STRIDE,createWorld,createFly,addFood,addWater,addThreat,
   daylight,clock,lightAt,shadeAt,sense,contact,stepBody,stepWorld,loadWorld,loadFly,Arena});
 if(typeof module==='object'&&module.exports)module.exports=api;
 if(root)root.DevilPetArena=api;

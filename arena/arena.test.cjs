@@ -174,3 +174,80 @@ test('restauração preserva ameaças ativas e seus identificadores',()=>{
   assert.deepEqual(restored.threats,saved.threats);
   assert.equal(restored.nextId,saved.nextId);
 });
+
+test('voa sozinha de vez em quando, com sacadas, e pousa de novo',()=>{
+  const a=arena({seed:9,mind:{energy:1,water:1,sleep:0,boredom:1}});
+  let air=0,turnAll=0,turnSaccade=0,landings=0,was=false;
+  for(let i=0;i<300/DT;i++){
+    const h=a.fly.heading;a.step(DT);
+    if(a.fly.altitude>1){
+      const d=Math.abs(Math.atan2(Math.sin(a.fly.heading-h),Math.cos(a.fly.heading-h)));
+      turnAll+=d;if(a.lastOutput.motor.saccade)turnSaccade+=d;air+=DT;
+    }
+    if(was&&!a.fly.flying)landings++;was=a.fly.flying;
+  }
+  assert.ok(a.mind.stats.flights>=2,`voos: ${a.mind.stats.flights}`);
+  assert.ok(landings>=2,`pousos: ${landings}`);
+  assert.ok(air>5&&air<150,`tempo no ar: ${air}`);
+  // Como na drosófila, a maior parte da mudança de rumo em voo acontece em sacadas.
+  assert.ok(turnSaccade/turnAll>.4,`fração em sacadas: ${(turnSaccade/turnAll).toFixed(2)}`);
+});
+
+test('não voa no escuro nem exausta',()=>{
+  const night=arena({startHour:23,mind:{energy:1,water:1,sleep:0,boredom:1}});
+  run(night,60);
+  assert.equal(night.mind.stats.flights,0);
+  const tired=arena({mind:{energy:.08,water:1,sleep:0,boredom:1}});
+  run(tired,30);
+  assert.equal(tired.mind.stats.flights,0);
+});
+
+test('com fome e sem cheiro, decola, segue a pluma em voo e pousa perto da comida',()=>{
+  let near=0;
+  for(let seed=1;seed<=6;seed++){
+    const a=arena({seed,mind:{energy:.25,water:1,sleep:0}});
+    assert.ok(run(a,60,x=>x.fly.flying)!==null,'decola para procurar');
+    assert.equal(a.mind.flightGoal,'busca');
+    const fx=Math.max(-20,Math.min(20,a.fly.x+Math.cos(a.fly.heading)*10));
+    const fz=Math.max(-20,Math.min(20,a.fly.z+Math.sin(a.fly.heading)*10));
+    W.addFood(a.world,'levedura',fx,fz);
+    run(a,20,x=>!x.fly.flying);
+    if(Math.hypot(a.fly.x-fx,a.fly.z-fz)<8)near++;
+    assert.ok(run(a,40,x=>x.mind.wasEating)!==null,'come depois de pousar');
+  }
+  assert.ok(near>=5,`pousou perto em ${near}/6`);
+});
+
+test('integração de caminho: sem a comida, procura em volta de onde comeu',()=>{
+  const near=[],control=[];
+  for(let seed=1;seed<=6;seed++)for(const memory of [true,false]){
+    const a=arena({seed,mind:{energy:.2,water:1,sleep:0}});
+    W.addFood(a.world,'banana',4,1);
+    assert.ok(run(a,60,x=>x.mind.wasEating)!==null);
+    run(a,2);a.world.foods=[];
+    if(!memory)a.mind.foodMemory=0;
+    let sum=0,n=0;
+    for(let i=0;i<25/DT;i++){a.step(DT);if(!a.fly.flying){sum+=Math.hypot(a.fly.x-4,a.fly.z-1);n++;}}
+    (memory?near:control).push(sum/n);
+  }
+  const mean=v=>v.reduce((s,x)=>s+x,0)/v.length;
+  assert.ok(mean(near)<5,`distância média ${mean(near).toFixed(1)}`);
+  assert.ok(mean(near)<mean(control)/2,`${mean(near).toFixed(1)} vs ${mean(control).toFixed(1)}`);
+});
+
+test('limpeza segue a ordem da drosófila: cabeça antes das asas',()=>{
+  const a=arena({mind:{energy:1,water:1,sleep:0,groom:1,boredom:0}});
+  const seen=[];
+  run(a,8,x=>{const g=x.lastOutput?.act?.groom;if(g&&seen[seen.length-1]!==g)seen.push(g);return false;});
+  assert.deepEqual(seen.slice(0,2),['cabeça','asas']);
+});
+
+test('memória antiga, sem os campos de voo, ainda é aceita',()=>{
+  const a=arena();run(a,5);
+  const s=a.mind.snapshot();
+  for(const k of ['flightTimer','flightHeight','saccadeTimer','saccadeDir','flightCooldown','selfX','selfZ','selfHeading','foodX','foodZ','foodMemory','groomTime','flightGoal'])delete s[k];
+  const m=new FlyMind();m.restore(s);
+  assert.equal(m.flightGoal,null);assert.equal(m.foodMemory,0);
+  const fly=JSON.parse(JSON.stringify(a.fly));delete fly.turnRate;delete fly.climb;
+  const back=W.loadFly(fly,a.world);assert.equal(back.turnRate,0);
+});

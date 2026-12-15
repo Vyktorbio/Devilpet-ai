@@ -42,8 +42,8 @@ export async function loadArenaFly() {
       }
     }
   }
-  function free(fly, mode, action, time) {
-    physical(kinematics.freePose(fly, mode, action, time, BODY_SCALE));
+  function free(fly, mode, action, time, options = {planted:true}) {
+    physical(kinematics.freePose(fly, mode, action, time, BODY_SCALE, options));
   }
-  return {group, nodes, thorax:config.thorax, free, physical};
+  return {group, nodes, thorax:config.thorax, free, physical, stride:kinematics.stride*BODY_SCALE, contact:kinematics.contact, phase:kinematics.remap};
 }
